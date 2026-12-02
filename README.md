@@ -1,135 +1,155 @@
-# Windows Terminal dev setup — Outrun · PowerShell 7 · Node/TypeScript · .NET/C#
+# dev-terminal: Outrun and Vaporwave for Windows Terminal
 
-## Already set up? Just want the theme
+A Windows Terminal and PowerShell 7 setup for Node/TypeScript and .NET/C# work,
+with two switchable retro themes, animated backgrounds and an optional neon glow.
+
+| Outrun | Vaporwave |
+|---|---|
+| ![Outrun background](themes/backgrounds/outrun.png) | ![Vaporwave background](themes/backgrounds/vaporwave.png) |
+
+*The background art for each theme. In the terminal it sits behind the text at about 15–20% opacity.*
 
 ```powershell
-.\Apply-OutrunTheme.ps1
+theme vaporwave        # switch theme: open windows change immediately
+theme -Glow On         # neon glow on coloured text
+theme outrun -Background Static
 ```
 
-Deploys the colours, prompt palette and animated background without touching your
-tooling. Options:
+## Install
+
+```powershell
+git clone https://github.com/<you>/<this-repo>.git $HOME\source\dev-terminal
+cd $HOME\source\dev-terminal
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+.\Install-DevTerminal.ps1                    # add -WhatIfOnly to preview first
+```
+
+Then open a new Windows Terminal tab. If the font was installed, quit Terminal
+completely first (every window), because fonts are only picked up at start.
+
+It works from Windows PowerShell 5.1 too: the installer installs PowerShell 7
+if needed and continues there. Options:
 
 | Flag | Effect |
 |---|---|
-| `-Opacity 0.35` | stronger background (default `0.20`) |
-| `-Static` | use the still PNG instead of the animated GIF |
-| `-NoBackground` | colours only |
+| `-Theme Vaporwave` | start with Vaporwave (default Outrun) |
+| `-Glow On` | start with the glow on |
+| `-Background Static` / `None` | still image, or no image |
+| `-SkipTools` `-SkipFont` `-SkipModules` `-SkipConfig` | skip a stage |
+| `-FallbackFont` | use the stock Cascadia Mono if the Nerd Font can't be installed |
+| `-WhatIfOnly` | print what would change, change nothing |
 
-Quit Windows Terminal completely afterwards — every window. Settings are read at launch.
+### What the installer changes, and what it doesn't
 
----
+- **Nothing is copied out of the repo.** Your `$PROFILE` gets one line that loads
+  `profile/profile.ps1` from here, and Terminal points at the prompt, shader and
+  backgrounds here. So `git pull` updates everything. If you move the repo, re-run
+  `.\Install-DevTerminal.ps1 -SkipTools -SkipFont -SkipModules`.
+- **Your existing profile is kept.** The loader line goes on top and your own lines stay below it.
+- **Windows Terminal's `settings.json` is merged, not replaced.** Your own profiles,
+  colour schemes, actions and settings stay. The kit adds its schemes, profiles and
+  keybindings, and where one of its keys collides with yours, its binding wins.
+- **Everything it changes is backed up first** as `<file>.bak-<timestamp>`.
+- Merging re-saves `settings.json`, so comments in it are lost (the backup keeps them).
 
-## The Outrun theme
+## Themes
 
-Three schemes, so you always know which shell you're in:
+Each theme has three colour schemes, so you can tell at a glance which kind of shell you're in:
 
-| Scheme | Used by | Background |
+| | Outrun | Vaporwave |
 |---|---|---|
-| **Outrun** | main pwsh | `#1A0B2E` + animated sunset grid at 20% |
-| **Outrun Admin** | elevated pwsh | `#33061F` crimson — hard to mistake for a normal tab |
-| **Outrun Night** | VS devshell, WSL, Node REPL | `#120726`, no background image |
+| **Main** (pwsh, with the background) | `#1A0B2E` night purple | `#19122A` dusk violet |
+| **Admin** (elevated pwsh) | `#33061F` crimson | `#3B0F2E` plum |
+| **Night** (VS devshell, WSL, Node REPL, Windows PowerShell) | `#120726` | `#120C20` |
+| Accents | hot pink `#FF2D95`, cyan `#2EF0FF`, mint `#3EE8B5`, amber `#FFC857` | pink `#FF8AD8`, aqua `#62D6FF`, mint `#8AF5C8`, lemon `#FFF0A6`, lilac `#BF8BFF` |
 
-Shared neon ramp: hot pink `#FF2D95`, cyan `#2EF0FF`, mint `#3EE8B5`, amber `#FFC857`,
-violet `#B57BFF`.
+**Vaporwave** matches the [Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode)
+VS Code theme: the same terminal colours, and shell syntax highlighting that follows its
+token colours (keywords lilac, strings mint, commands aqua, numbers pink, types lemon,
+parameters peach).
 
-**The background** (`outrun-background.gif`) is generated, not downloaded — 960×540,
-40 frames, seamlessly looping. The grid's depth offset advances by exactly one line
-spacing per loop, so frame 40 is pixel-identical to frame 0 and there's no visible jump.
-A still `outrun-background.png` is included for zero animation cost.
+A theme switch updates `settings.json` (Terminal applies it to open windows straight away),
+saves the choice for new shells, and recolours the current shell's prompt, syntax
+highlighting and fzf. Shells that are already open keep their prompt and syntax colours
+until restarted. Run `theme` on its own to see the current settings. From a shell without
+the profile, use `.\Set-TerminalTheme.ps1`, which takes the same arguments.
 
-Every scheme colour was contrast-checked against the *blended* backdrop — scheme
-background composited with the brightest part of the artwork (the sun) at 20% opacity —
-rather than against the flat background, which would have been optimistic. All foreground
-colours clear WCAG AA at normal text size except the three neons used only for accents,
-which clear AA-large. `brightBlack` was lightened from `#7B66A0` to `#9484BC` because it
-scored 2.34:1 over the sun.
+### The glow
 
-**If the animation bothers you or costs GPU:** `.\Apply-OutrunTheme.ps1 -Static`, or set
-`backgroundImageOpacity` to `0` in settings.json. Animated backgrounds have historically
-caused crashes on some GPU/driver combinations — if Windows Terminal becomes unstable,
-that's the first thing to rule out.
+`theme -Glow On` adds a soft neon bloom to coloured text, like Vaporwave '95's glow in
+VS Code. Windows Terminal has no CSS to do that with, so it's a pixel shader
+([`terminal/glow.hlsl`](terminal/glow.hlsl)) that Terminal runs over each frame it draws:
 
----
+- Only saturated colours glow. Plain text in the foreground colour stays crisp, because a
+  halo around every character smears it. Neon pink, aqua and mint bloom; near-whites and
+  greys barely do.
+- The background colour is subtracted first, so the background never glows.
+- It doesn't animate, so Terminal only redraws when the text changes and there's no idle GPU cost.
 
-## Full install from scratch
+Tune it with the constants at the top of `glow.hlsl` (strength, radius, saturation
+cut-off). If an edit doesn't show up, run `theme -Glow Off` and then `theme -Glow On` to make Terminal reload it.
 
-Run the installer, restart the terminal, done.
+### Backgrounds
 
-```powershell
-# from the folder containing all four files
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
-.\Install-DevTerminal.ps1
-```
+The art is 960×540 and loops seamlessly over 40 frames: the grid moves by exactly one line
+spacing per loop, so the last frame flows into the first with no jump. Only the main pwsh
+profile has a background. The whole point of the separate admin and night schemes is that
+those shells look different at a glance.
 
-Add `-WhatIfOnly` to see what it would do first. Existing configs are backed up as
-`<file>.bak-<timestamp>` — nothing is destroyed.
+If the animation bothers you or costs GPU, use `theme -Background Static` (zero animation
+cost) or `None`. Animated backgrounds have historically crashed Terminal on some
+GPU/driver combinations: if Terminal becomes unstable, rule that out first.
 
-| File | Goes to |
-|---|---|
-| `Install-DevTerminal.ps1` | run in place |
-| `Apply-OutrunTheme.ps1` | run in place — theme only |
-| `Fix-DevTerminalSetup.ps1` | run in place — repairs module/font failures |
-| `windows-terminal-settings.json` | `…\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json` |
-| `outrun-background.gif` / `.png` | `…\Microsoft.WindowsTerminal_8wekyb3d8bbwe\RoamingState\` |
-| `Microsoft.PowerShell_profile.ps1` | wherever `$PROFILE.CurrentUserCurrentHost` points |
-| `dev.omp.json` | `~\.config\oh-my-posh\` |
+### Contrast
 
-The background is referenced as `ms-appdata:///roaming/outrun-background.gif`, which
-Windows Terminal resolves to its own RoamingState folder — no environment-variable
-expansion, no absolute paths to break.
+Every terminal colour is checked against the *blended* backdrop: the scheme background
+composited with the brightest area of the artwork (the sun) at the theme's opacity. Checking
+against the flat background would be optimistic, because text that crosses the sun still has
+to be readable. Foreground and ANSI colours reach WCAG AA for normal text (4.5:1). The
+exceptions reach AA for large text (3:1): the accents (Outrun's red, blue and purple;
+Vaporwave's red), and `brightBlack` in both themes, which is meant to be dim. That's why
+Vaporwave uses a slightly lower background opacity (14%) than Outrun (20%): its sun is paler
+and brighter. `tools/Test-Contrast.ps1` prints the full table, and CI runs it.
 
-Note the profile destination: on a machine with OneDrive Known Folder Move, Documents is
-redirected (e.g. `C:\Users\you\OneDrive - Org\Documents`), so the scripts ask PowerShell
-where its profile actually lives rather than assuming `%USERPROFILE%\Documents`.
+## What gets installed
 
----
+**The prompt** is oh-my-posh. The left side shows the OS badge, path, and git status with
+ahead/behind colouring. The right side shows the .NET SDK version, Node version and package
+manager, Azure subscription, command duration (only past 1s), exit code and clock. Everything
+on the right is *contextual*: .NET only appears in a folder with a `.csproj`/`.sln`, and Node
+only where there's a `package.json`, so the prompt tells you which stack you're standing in.
 
-## What gets installed and why
-
-**The prompt.** oh-my-posh with a custom Catppuccin Mocha theme. Left side: OS badge,
-path, git status with ahead/behind colouring. Right side: .NET SDK version, Node
-version + package manager, Azure subscription, command duration (only past 1s), exit
-code, clock. Everything on the right is *contextual* — the .NET segment only appears
-in a folder with a `.csproj`/`.sln`, Node only where there's a `package.json`. Since
-you switch between both stacks, the prompt tells you which one you're standing in.
-
-**Transient prompt** is on. Once a command finishes, its prompt collapses to a bare
-`❯`, so scrolling back through a session isn't a wall of repeated path banners.
-
-**Tooltips** are on. Type `git` and press space — the branch appears on the right. Same
-for `dotnet`, `npm`, `az`.
+**Transient prompt.** Once a command finishes, its prompt collapses to a bare `❯`, so
+scrolling back isn't a wall of repeated path banners. **Tooltips:** type `git` and a space,
+and the branch appears on the right. The same works for `dotnet`, `npm` and `az`.
 
 ### Tools (winget)
 
 | Tool | What it replaces |
 |---|---|
 | `fzf` | fuzzy picker behind Ctrl+R / Ctrl+T / Ctrl+F |
-| `zoxide` | `cd` — `z api` jumps to the API project from anywhere |
+| `zoxide` | `cd`: `z api` jumps to the API project from anywhere |
 | `ripgrep` | `findstr` / `Select-String`, ~10× faster, respects .gitignore |
 | `fd` | `Get-ChildItem -Recurse` |
 | `bat` | `cat` with syntax highlighting |
 | `eza` | `ls` with icons and git status per file |
-| `delta` | git's default diff pager — side-by-side, syntax highlighted |
+| `delta` | git's default diff pager: side-by-side, syntax highlighted |
 | `lazygit` | staging hunks without leaving the terminal |
-| `gh` | PRs, issues, CI status from the shell |
+| `gh` | PRs, issues and CI status from the shell |
 | `jq` | JSON on the command line |
 | `nvm` / `pnpm` | Node version switching, fast installs |
-| .NET 9 SDK, Azure CLI, PowerToys | — |
+| .NET 9 SDK, Azure CLI, PowerToys | |
 
 ### PowerShell modules
 
-- **PSReadLine** with `PredictionSource HistoryAndPlugin` + ListView. This is the single
-  biggest change to how the shell feels — start typing and you get a ranked dropdown of
-  matching past commands. Press `F2` to toggle between list and inline view.
-- **CompletionPredictor** — feeds tab-completion results into that same dropdown.
-- **Terminal-Icons**, **PSFzf**, **posh-git** (lazy-loaded on first `git` call).
-
----
+- **PSReadLine** with `PredictionSource HistoryAndPlugin` and ListView. Start typing and you
+  get a ranked dropdown of matching past commands. Press `F2` to switch between list and inline view.
+- **CompletionPredictor** feeds tab-completion results into that same dropdown.
+- **Terminal-Icons** and **PSFzf**, plus **posh-git**, which loads lazily on the first `git` call.
 
 ## Layout
 
-Terminal opens maximised with a wide main pane and a 35% side pane. The intended shape
-for a working session:
+Terminal opens maximised with a wide main pane and a 35% side pane:
 
 ```
 ┌─────────────────────────────┬──────────────┐
@@ -141,12 +161,8 @@ for a working session:
 └─────────────────────────────┴──────────────┘
 ```
 
-Change the startup shape by editing `startupActions` at the top of settings.json.
-
-Tabs: `ctrl+shift+1/2/3` open the first three profiles (pwsh, admin, VS dev shell),
-`ctrl+shift+7` opens WSL.
-
----
+Change the startup shape with `startupActions` in [`terminal/settings.json`](terminal/settings.json),
+then re-run the installer with `-SkipTools -SkipFont -SkipModules`.
 
 ## Keys
 
@@ -156,16 +172,17 @@ Tabs: `ctrl+shift+1/2/3` open the first three profiles (pwsh, admin, VS dev shel
 |---|---|
 | `alt+shift+d` | split pane, auto direction |
 | `alt+shift++` / `alt+shift+-` | split right / down |
-| `ctrl+alt+shift+v` | split into a VS Developer shell |
-| `ctrl+alt+shift+u` | split into WSL |
+| `ctrl+alt+shift+v` | split into a VS Developer shell (if Visual Studio is installed) |
+| `ctrl+alt+shift+u` | split into WSL (if a distro is installed) |
 | `alt+←↑↓→` | move focus between panes |
 | `ctrl+alt+shift+←↑↓→` | resize the focused pane |
 | `alt+shift+z` | zoom the focused pane full-tab |
 | `alt+shift+s` | flip split orientation |
 | `ctrl+shift+w` | close pane |
 | `ctrl+alt+shift+b` | broadcast input to all panes |
+| `ctrl+shift+1` / `2` / `3` / `7` | new tab: pwsh / admin / VS devshell / WSL |
 | `ctrl+shift+p` | command palette |
-| `win+\`` | quake-mode drop-down terminal |
+| ``win+` `` | quake-mode drop-down terminal |
 | `shift+f11` | focus mode (hide chrome) |
 | `ctrl+shift+k` | clear scrollback |
 
@@ -188,115 +205,139 @@ Tabs: `ctrl+shift+1/2/3` open the first three profiles (pwsh, admin, VS dev shel
 
 `ctrl+alt+g` → lazygit · `ctrl+alt+r` → `dotnet watch run` · `ctrl+alt+s` → `git status`
 
----
-
 ## Commands the profile adds
 
-**Git** — `gs` `gd` `gds` `ga` `gaa` `gc <msg>` `gca` `gco` `gcb` `gp` `gpf` `gpl`
+**Theme**: `theme [outrun|vaporwave] [-Glow On|Off] [-Background Animated|Static|None] [-Opacity 0.2]`
+
+**Git**: `gs` `gd` `gds` `ga` `gaa` `gc <msg>` `gca` `gco` `gcb` `gp` `gpf` `gpl`
 `gf` `gl` `gsw` `gst` `gstp` `gwip` `gundo`
-- `gb` — fuzzy branch switcher with a commit-log preview
-- `gclean` — deletes local branches whose remote is gone
-- `lg` — lazygit
+- `gb`: fuzzy branch switcher with a commit-log preview
+- `gclean`: deletes local branches whose remote is gone
+- `lg`: lazygit
 
-**.NET** — `db` `dr` `dw` (watch run) `dwt` (watch test) `dt` `dcl` `dfmt` `drs`
+**.NET**: `db` `dr` `dw` (watch run) `dwt` (watch test) `dt` `dcl` `dfmt` `drs`
 `dap` `dnew` `dsln` `def` (ef) `dout` (publish Release)
-- `dnuke` — removes every `bin/` and `obj/` under the tree (supports `-WhatIf`)
+- `dnuke`: removes every `bin/` and `obj/` under the tree (supports `-WhatIf`)
 
-**Node** — `n` `ni` `nid` `nr` `nrb` `nrd` `nrt` `nrl` `nx` · pnpm: `p` `pi` `pr` `pd`
-· `tsc` `tscw`
-- `ns` — fuzzy-pick a script from package.json and run it
-- `nnuke` — removes `node_modules`, `.next`, `dist`, `.turbo`, `.vite`
+**Node**: `n` `ni` `nid` `nr` `nrb` `nrd` `nrt` `nrl` `nx` · pnpm: `p` `pi` `pr` `pd` · `tsc` `tscw`
+- `ns`: fuzzy-pick a script from package.json and run it
+- `nnuke`: removes `node_modules`, `.next`, `dist`, `.turbo`, `.vite`
 
-**Navigation** — `..` `...` `....` `dev` `repos` `mkcd <dir>` `up [n]` `z <partial>`
-`lt` (tree)
+`gc`, `gp`, `gl` and `ni` are also built-in PowerShell aliases (`Get-Content`,
+`Get-ItemProperty`, `Get-Location`, `New-Item`). The profile removes those aliases so
+the shortcuts work. Use the full cmdlet names if you need them.
 
-**Utilities** — `which` `touch` `grep` (ripgrep) `prof` (edit profile) `reload`
-`theme` `wtconf`
-- `Get-Port 3000` / `killport 3000` — the "port already in use" fixer
-- `Reset-ProfileCache` — clears cached completion scripts
-- `Get-ProfileLoadTime` — measures cold start in ms
+**Navigation**: `..` `...` `....` `dev` `repos` `mkcd <dir>` `up [n]` `z <partial>` `lt` (tree)
 
----
+**Utilities**: `which` `touch` `grep` (ripgrep) `reload`
+- `prof` / `poshconf` / `wtconf`: edit the profile / prompt / Terminal settings
+- `Get-Port 3000` / `killport 3000`: the "port already in use" fixer
+- `Reset-ProfileCache`: clears cached completion scripts
+- `Get-ProfileLoadTime`: measures cold start in ms
 
 ## Startup performance
 
-The profile caches expensive completion generators (`gh`, `pnpm`) to
-`%LOCALAPPDATA%\pwsh-profile-cache` and regenerates only when the executable changes.
-posh-git is lazy-loaded behind a `git` function wrapper, so it costs nothing until you
-actually run git.
-
-Check the cost:
+The profile caches expensive init scripts (`gh` and `pnpm` completions, `zoxide`) in
+`%LOCALAPPDATA%\pwsh-profile-cache` and regenerates them only when the executable changes.
+posh-git loads lazily behind a `git` function wrapper. The `theme` command loads its module
+on first use.
 
 ```powershell
 $env:PROFILE_TIMING = '1'   # prints load time on every start
 Get-ProfileLoadTime         # or measure a cold start
 ```
 
-Under ~400ms is healthy. If it's slower, comment out the `Import-CachedInit` lines and
-re-measure.
+Under ~400ms is healthy.
 
----
+## Troubleshooting
 
-## If something looks wrong
+**"Unable to find the following fonts: CaskaydiaCove NF"**: the font isn't installed. Run
+`.\Install-DevTerminal.ps1 -SkipTools -SkipModules`. It tries oh-my-posh's font installer,
+then downloads the Nerd Fonts release and installs it per-user (no admin). Then quit Terminal
+completely. Nerd Fonts 3.x registers the family as `CaskaydiaCove NF`, and older releases as
+`CaskaydiaCove Nerd Font`. The installer writes whichever one is installed into `settings.json`.
 
-Most install-time failures are fixed by:
+**Boxes or question marks instead of icons**: the font is installed but not selected.
+Settings → Defaults → Appearance → Font face → `CaskaydiaCove NF`.
 
-```powershell
-.\Fix-DevTerminalSetup.ps1        # both fixes
-.\Fix-DevTerminalSetup.ps1 -FontOnly
-.\Fix-DevTerminalSetup.ps1 -ModulesOnly
+**The profile won't load ("running scripts is disabled", or "not digitally signed")**:
+files from a downloaded ZIP are marked as coming from the internet. The installer unblocks
+the repo's scripts. To do it by hand: `Get-ChildItem -Recurse *.ps1, *.psm1 | Unblock-File`.
+
+**No "Developer PowerShell for VS" profile**: the installer finds Visual Studio with
+`vswhere`, any edition. Without VS, the profile is hidden and its keys are left unbound.
+
+**WSL**: Terminal generates WSL profiles itself. The kit gives them the night scheme unless
+you've picked a scheme for them, and points `ctrl+shift+7` / `ctrl+alt+shift+u` at the first one.
+
+**`~\source` doesn't exist**: profiles start there if it exists, and in your home folder if not.
+
+**The glow looks wrong or Terminal shows a shader error**: `theme -Glow Off`. The shader
+needs Terminal's default (Direct3D) renderer.
+
+## Development
+
+```
+Install-DevTerminal.ps1   installer (stages 1-4)
+Set-TerminalTheme.ps1     theme switcher for any shell
+lib/                      DevTerminal.psm1 (install, settings merge, theme switching)
+                          Session.ps1 (theme state + per-shell colours, loaded at startup)
+profile/profile.ps1       the PowerShell profile
+prompt/dev.omp.json       oh-my-posh config; palettes generated from themes/
+terminal/settings.json    what gets merged into Terminal's settings.json
+terminal/glow.hlsl        the glow pixel shader
+themes/*.json             every colour, per theme: the single source of truth
+themes/backgrounds/       artwork
+tools/                    Build-Themes, Test-Contrast, Test-Shader, backgrounds/
+tests/                    Pester tests
 ```
 
-**"A parameter cannot be found that matches parameter name 'AcceptLicense'"** — you ran
-the installer under Windows PowerShell 5.1, which ships PowerShellGet 1.0.0.1.
-`-AcceptLicense` arrived in PowerShellGet 2.0. It's not a typo in the script; the cmdlet
-genuinely lacks the parameter on that version. Worse, modules installed from 5.1 go to
-`~\Documents\WindowsPowerShell\Modules`, which pwsh 7 never reads — so even a successful
-install wouldn't have helped. `Fix-DevTerminalSetup.ps1` re-execs itself into pwsh 7,
-upgrades PowerShellGet, and passes only the parameters the installed client supports.
+**Every colour lives in `themes/<name>.json`**: the three Terminal schemes, the prompt
+palette, PSReadLine syntax colours, fzf colours and the background. The settings merge and
+the profile read them directly. oh-my-posh can't import a file, so after changing a theme's
+`prompt` colours run `.\tools\Build-Themes.ps1` to regenerate the palettes in `dev.omp.json`.
 
-**"Unable to find the following fonts: CaskaydiaCove Nerd Font"** — that's Windows
-Terminal reporting that settings.json references a font that isn't installed; the font
-step didn't complete. `Fix-DevTerminalSetup.ps1 -FontOnly` downloads the Nerd Fonts
-CascadiaCode release and registers it per-user under
-`%LOCALAPPDATA%\Microsoft\Windows\Fonts` + HKCU — no admin required. Add `-FallbackFont`
-to fall back to stock `Cascadia Mono` if the download is blocked.
+**Adding a theme**: copy `themes/vaporwave.json`, change the colours, add artwork to
+`themes/backgrounds/`, run `.\tools\Build-Themes.ps1`, then `.\tools\Test-Contrast.ps1 <name>`
+until it passes. `theme <name>` picks it up automatically.
 
-Either way, **quit Windows Terminal completely** afterwards — every window, not just the
-tab. Fonts and settings are only read at process start.
+**Checks** (CI runs all of them on Windows):
 
-**Boxes or question marks instead of icons** — the font is installed but not selected.
-Settings → Defaults → Appearance → Font face → `CaskaydiaCove Nerd Font`.
+```powershell
+Install-PSResource Pester, PSScriptAnalyzer -Scope CurrentUser   # once
+Invoke-Pester ./tests                     # everything below, plus merge/install tests
+.\tools\Test-Contrast.ps1 -All            # contrast table
+.\tools\Test-Shader.ps1 terminal\glow.hlsl  # compiles the shader with Windows' D3DCompile
+.\tools\Build-Themes.ps1 -Check           # prompt palettes in sync
+```
 
-**"Developer PowerShell for VS" profile fails** — the path in that profile assumes
-VS 2022 Community. For Professional or Enterprise, edit the `commandline` in
-settings.json and swap `Community` for your edition.
+The tests never touch your real settings: the end-to-end ones run against a fake
+`%LOCALAPPDATA%`.
 
-**Ubuntu profile is missing** — the WSL GUID differs per machine. Delete that profile
-entry; Windows Terminal will regenerate a correct one automatically.
+**Regenerating the Vaporwave background**:
 
-**`~\source` doesn't exist** — profiles start there. Either create it, or change
-`startingDirectory` in settings.json and `$Global:Dev` at the top of the profile.
+```powershell
+python -m pip install -r tools/backgrounds/requirements.txt
+python tools/backgrounds/vaporwave.py
+```
 
-**Modules won't install** — run the installer from pwsh 7, not Windows PowerShell 5.1.
-
----
+The Outrun artwork predates this repo and its generator isn't included.
 
 ## Things deliberately left off
 
-- **Acrylic/transparency** — off, and now doubly so: acrylic *plus* a background image
-  makes text genuinely hard to read. The background image is the effect; pick one.
-- **Background on every profile** — only the main pwsh profile has it. The whole point of
-  the three schemes is that an elevated shell or a WSL pane looks different at a glance.
-- **Starship** — a good prompt, but oh-my-posh's .NET and Azure segments are better on
-  Windows and its transient-prompt support is more mature.
-- **A greeting banner / fastfetch** — pure startup cost.
+- **Acrylic/transparency.** Acrylic *plus* a background image makes text genuinely hard to read. The image is the effect.
+- **A background on every profile.** See above: admin and night shells should look different.
+- **Starship.** A good prompt, but oh-my-posh's .NET and Azure segments are better on Windows and its transient prompt is more mature.
+- **A greeting banner / fastfetch.** Pure startup cost.
 
----
+## Credits
 
-## Sources
+- Vaporwave colours from the [Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode) VS Code theme.
+- [Oh My Posh](https://ohmyposh.dev), [Nerd Fonts](https://www.nerdfonts.com) and the [Windows Terminal](https://github.com/microsoft/terminal) docs:
+  [custom prompt setup](https://learn.microsoft.com/en-us/windows/terminal/tutorials/custom-prompt-setup),
+  [settings schema](https://github.com/microsoft/terminal/blob/main/doc/cascadia/profiles.schema.json),
+  [pixel shaders](https://github.com/microsoft/terminal/tree/main/samples/PixelShaders).
 
-- [Oh My Posh — Windows installation](https://ohmyposh.dev/docs/installation/windows)
-- [Windows Terminal custom prompt setup — Microsoft Learn](https://learn.microsoft.com/en-us/windows/terminal/tutorials/custom-prompt-setup)
-- [Windows Terminal settings schema](https://github.com/microsoft/terminal/blob/main/doc/cascadia/profiles.schema.json)
-- [Windows Terminal documentation](https://aka.ms/terminal-documentation)
+## License
+
+[MIT](LICENSE)

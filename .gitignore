@@ -1,1 +1,12 @@
+# Backups the scripts make next to files they change
 *.bak-*
+
+# Pester output
+testResults.xml
+coverage.xml
+
+# Python (tools/backgrounds)
+__pycache__/
+*.pyc
+.venv/
+venv/
