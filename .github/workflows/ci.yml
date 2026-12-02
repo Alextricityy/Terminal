@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Pester and PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Install-PSResource Pester -Version '[5.0,)' -Scope CurrentUser -TrustRepository -Quiet
+          Install-PSResource PSScriptAnalyzer -Scope CurrentUser -TrustRepository -Quiet
+
+      - name: Tests (PowerShell 7)
+        shell: pwsh
+        run: Invoke-Pester -Path ./tests -CI -Output Detailed
+
+      # The installer and theme switcher are the entry points people run from
+      # Windows PowerShell 5.1 before pwsh exists, so they must at least parse
+      # there (they re-launch themselves in pwsh 7 straight away).
+      - name: Entry points parse under Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $failed = $false
+          foreach ($f in 'Install-DevTerminal.ps1', 'Set-TerminalTheme.ps1') {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f).Path, [ref]$null, [ref]$errors)
+            if ($errors) { $failed = $true; $errors | ForEach-Object { Write-Host "::error file=$f,line=$($_.Extent.StartLineNumber)::$($_.Message)" } }
+            else { Write-Host "$f parses under $($PSVersionTable.PSVersion)" }
+          }
+          if ($failed) { exit 1 }

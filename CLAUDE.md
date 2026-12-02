@@ -4,61 +4,42 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A Windows Terminal + PowerShell 7 dev-environment kit with an "Outrun" theme, aimed at Node/TypeScript and .NET/C# work. There is no build or test suite: the repo is a set of config files plus PowerShell scripts that copy them into place on the user's machine. `README.md` is the user-facing doc (keybindings, aliases, troubleshooting). Keep it in sync when behaviour changes.
+A Windows Terminal + PowerShell 7 dev environment with two switchable themes (Outrun, Vaporwave), animated backgrounds and an optional glow pixel shader. There's no build. The installer *links* the repo into the machine: `$PROFILE` dot-sources `profile/profile.ps1`, Terminal points at files in the repo, and `terminal/settings.json` is **merged** into Terminal's own `settings.json`, never copied over it. `README.md` is the user-facing doc (keys, commands, troubleshooting). Keep it in sync with behaviour.
 
-## Files and where they deploy
+## Commands
 
-| Source | Deployed to |
-|---|---|
-| `windows-terminal-settings.json` | `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json` (falls back to the Preview and unpackaged paths) |
-| `outrun-background.gif` / `.png` | the sibling `RoamingState\` folder, referenced as `ms-appdata:///roaming/<file>` |
-| `Microsoft.PowerShell_profile.ps1` | `$PROFILE.CurrentUserCurrentHost` (pwsh 7) |
-| `dev.omp.json` | `~\.config\oh-my-posh\dev.omp.json` |
-
-The three scripts are run in place from this folder. Each one backs up anything it overwrites as `<file>.bak-<timestamp>`:
-- `Install-DevTerminal.ps1`: full bootstrap in 5 stages (winget tools → Nerd Font → PS modules → config deploy + git/delta config → summary). Flags: `-SkipTools -SkipFont -SkipModules -SkipConfig -WhatIfOnly`.
-- `Apply-OutrunTheme.ps1`: deploys only the config files and background. Flags: `-Opacity <0..1> -Static -NoBackground`.
-- `Fix-DevTerminalSetup.ps1`: repairs module installs (old PowerShellGet / ran under 5.1) and installs the CaskaydiaCove Nerd Font per-user. Flags: `-FontOnly -ModulesOnly -FallbackFont`.
-
-## Validating changes
-
-Running the scripts changes the live machine config, so don't run them just to test. Use these checks instead:
-
-```bash
-# Parse-check a script (syntax errors only, nothing executes). Check the
-# installer scripts under Windows PowerShell 5.1 too (see constraints below).
-# (ParseFile needs a Windows path; Resolve-Path supplies one. Bash's $PWD won't work.)
-pwsh -NoProfile -Command '$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path Install-DevTerminal.ps1).Path,[ref]$null,[ref]$e); $e'
-powershell -NoProfile -Command '$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path Install-DevTerminal.ps1).Path,[ref]$null,[ref]$e); $e'
-
-# Validate JSON
-pwsh -NoProfile -Command 'Get-Content dev.omp.json -Raw | ConvertFrom-Json | Out-Null'
-pwsh -NoProfile -Command 'Get-Content windows-terminal-settings.json -Raw | ConvertFrom-Json | Out-Null'
-
-# Dry run of the installer
-pwsh -NoProfile -File Install-DevTerminal.ps1 -WhatIfOnly
+```powershell
+Invoke-Pester ./tests                                  # all tests (needs Pester 5+)
+Invoke-Pester ./tests/Merge.Tests.ps1                  # one file
+Invoke-Pester ./tests -FullNameFilter '*ThemeOnly*'    # one test by name
+Invoke-ScriptAnalyzer -Path <file> -Settings ./PSScriptAnalyzerSettings.psd1
+./tools/Build-Themes.ps1          # regenerate prompt palettes after editing themes/*.json (-Check to verify)
+./tools/Test-Contrast.ps1 -All    # WCAG table for every theme
+./tools/Test-Shader.ps1 terminal/glow.hlsl   # compile the shader with D3DCompile (ps_4_0)
+./Install-DevTerminal.ps1 -WhatIfOnly        # dry run against the real machine
 ```
 
-## Constraints that span files
+Don't run the installer or `Set-TerminalTheme` without `-WhatIfOnly` just to test: they change the live Terminal settings, `$PROFILE` and git config. The Pester tests are safe. The end-to-end ones redirect `$env:LOCALAPPDATA` to a temp dir.
 
-- **Version targets differ.** The three scripts are `#Requires -Version 5.1` and must run under Windows PowerShell 5.1, so don't use pwsh-7-only syntax in them (`??`, `?:`, `&&`/`||` pipeline chains, `-Parallel`). The profile is pwsh 7 only.
-- **Never hard-code `~\Documents` for the profile path.** OneDrive Known Folder Move redirects it. The scripts ask `pwsh` for `$PROFILE.CurrentUserCurrentHost`, and the installer falls back to the `User Shell Folders` registry key.
-- **The Outrun palette is duplicated in four places**, and a colour change has to be made in each of them:
-  1. `schemes` in `windows-terminal-settings.json` (`Outrun`, `Outrun Admin`, `Outrun Night`)
-  2. `palette` in `dev.omp.json` (it keeps Catppuccin key names like `mauve` and `lavender`, but the values are Outrun hex colours)
-  3. `Set-PSReadLineOption -Colors` in the profile
-  4. `$env:FZF_DEFAULT_OPTS` in the profile
+## Architecture
 
-  The README says the colours were contrast-checked against the background blended with the sun at 20% opacity (WCAG AA, with AA-large for the accent neons). Recheck any new colour the same way.
-- **Scheme-per-context is intentional.** Only the main `PowerShell` profile gets the background image. Admin uses the crimson `Outrun Admin` scheme, and the VS devshell, WSL and Node REPL use `Outrun Night`. Acrylic stays off.
-- **Profile name `"PowerShell"` is a lookup key.** `Apply-OutrunTheme.ps1` finds the main profile by that name to set the background and opacity, so renaming it in settings.json breaks the script.
-- **The scripts edit settings.json in different ways.** `Apply-OutrunTheme.ps1` round-trips it through `ConvertFrom-Json`/`ConvertTo-Json`, which reformats the file. `Install-DevTerminal.ps1` (background path) and `Fix-DevTerminalSetup.ps1` (`font.face`) patch the raw text with regex, so they depend on the exact text `ms-appdata:///roaming/outrun-background.gif` and on the first `"face"` key being the default font.
-- **Font name.** settings.json expects `CaskaydiaCove Nerd Font`, and the prompt glyphs in `dev.omp.json` need a Nerd Font.
+- **`themes/<name>.json` is the single source of every colour**: Terminal schemes (`main`, plus `admin`/`night` overrides), the oh-my-posh `prompt` palette, PSReadLine `syntax`, `fzf`, `background` and `accents`. Consumers:
+  - `Merge-TerminalSettings` reads it to write the schemes `<Name>`, `<Name> Admin` and `<Name> Night`.
+  - `lib/Session.ps1` (`Set-DTSessionColors`) reads it at shell start for PSReadLine and fzf.
+  - `prompt/dev.omp.json` can't import files, so `tools/Build-Themes.ps1` generates its `palettes.list`. oh-my-posh picks the palette per render from `$env:DEV_TERMINAL_THEME`, so switching needs no re-init. A test fails if the generated palettes drift.
+- **`lib/DevTerminal.psm1`** holds all shared logic. `Merge-TerminalSettings` is a pure function (settings, base, state, context → new settings), and all machine probing (VS via vswhere, `~/source`, the installed font name) happens in `New-DTMergeContext` / `Update-TerminalSettings`. Keep it that way so the merge stays unit-testable.
+- **Placeholders in `terminal/settings.json`** (`@main`/`@admin`/`@night`, `@background`, `@devdir`, `@vsdevshell`, `@vs`/`@wsl`) are resolved by the merge. A profile's *role* comes from its `@`-scheme in the base file, not from the user's file.
+- **Merge rules:** kit profiles are upserted by GUID, schemes by name, and actions by id (with `User.DevTerminal.*` ids). A user keybinding is dropped only when its *key chord* collides with a kit binding (`ConvertTo-DTKeyChord` normalises `ctrl+=`→`ctrl+plus`, `,`→`comma`, …). Leftover actions whose command equals a kit action are folded into it. Generated WSL profiles (`source` `Windows.Terminal.Wsl`/`Microsoft.WSL`) get the night scheme unless the user chose another. `-ThemeOnly` (used by theme switching) only touches schemes and colorScheme/background/shader fields, so a switch never reverts changes the user made in Terminal's UI. The merge must stay idempotent (tested).
+- **State**: `%LOCALAPPDATA%\dev-terminal\state.json` (`theme`, `glow`, `background`, `opacity`). `Get-DTState` supplies defaults.
+- **`terminal/glow.hlsl`** must compile as `ps_4_0`: constant loop bounds only, and no `Time`, which would force continuous redraw. Glow is weighted by saturation, so foreground text stays crisp.
 
-## Profile design (`Microsoft.PowerShell_profile.ps1`)
+## Gotchas
 
-Startup speed is the main design goal (target under ~400 ms, check with `$env:PROFILE_TIMING='1'` or `Get-ProfileLoadTime`). Follow the existing patterns when adding to it:
-- Guard every optional tool with `Get-Command ... -ErrorAction SilentlyContinue` or `Get-Module -ListAvailable`, so a missing tool never breaks startup.
-- Slow completion generators go through `Import-CachedInit`, which caches output to `%LOCALAPPDATA%\pwsh-profile-cache` and regenerates when the executable is newer than the cache.
-- posh-git is lazy-loaded by a `git` wrapper function that removes itself on first use.
-- oh-my-posh transient prompt and tooltips are turned on by sections in `dev.omp.json`. `Enable-PoshTransientPrompt` and `Enable-PoshTooltips` are only called if an older build still has them.
+- **PowerShell versions**: `Install-DevTerminal.ps1` and `Set-TerminalTheme.ps1` must *parse* under Windows PowerShell 5.1 (CI checks this). They relaunch themselves in pwsh 7.4+, forwarding all arguments. Everything else needs 7.4+ (`ConvertFrom-Json -AsHashtable` with comments and ordered keys).
+- **Dictionary `.Keys`**: on a parsed-JSON hashtable, `.Keys` returns the value of an entry named `keys` (keybindings have one). Always enumerate with `.PSBase.Keys`.
+- **`Get-Module` inside the module** doesn't see globally imported modules. Probe with `Get-Command` (see `Set-DTSessionColors`).
+- **Built-in aliases beat functions**: a profile shortcut named like a built-in alias (`gc`, `gp`, `gl`, `ni`) must have the alias removed in the profile's alias-removal loop. `tests/Repo.Tests.ps1` enforces this.
+- **Contrast**: `tools/Test-Contrast.ps1` checks the main scheme against the scheme background blended with the artwork's brightest 9×9 area at the theme opacity. Colours need 4.5:1, or 3:1 if listed in `accents`. Re-run it after any colour or artwork change.
+- **Nerd Font name**: Nerd Fonts 3.x registers `CaskaydiaCove NF`, older releases `CaskaydiaCove Nerd Font`. `Get-DTNerdFontFace` detects which one is installed, and the merge writes that name.
+- Writing JSON goes through `ConvertTo-DTJsonText` (LF line endings, no BOM). Merging drops comments from the user's `settings.json`, which is why it's backed up first.
+- `tools/backgrounds/vaporwave.py` (Pillow) generates the Vaporwave art. The loop must stay seamless: anything animated completes whole cycles over `FRAMES`. The Outrun art's generator isn't in the repo.
