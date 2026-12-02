@@ -182,7 +182,22 @@ if (Get-Module PSReadLine) {
 
 #region Modules -------------------------------------------------------------
 
-Import-Module Terminal-Icons -ErrorAction SilentlyContinue
+# Terminal-Icons rewrites its preference XML files every time it loads, so two
+# shells starting together (split panes, a restored window) can read a
+# half-written file: "Import-Clixml: Root element is missing" and index
+# errors. A named mutex makes shells load it one at a time.
+$iconsLock = [System.Threading.Mutex]::new($false, 'Local\DevTerminal.TerminalIcons')
+try {
+    # Abandoned: a shell died holding it. The mutex is ours now, so carry on.
+    try { [void]$iconsLock.WaitOne(5000) } catch [System.Threading.AbandonedMutexException] { $null = $_ }
+    Import-Module Terminal-Icons -ErrorAction SilentlyContinue
+}
+finally {
+    # Not held, because the wait timed out: nothing to release.
+    try { $iconsLock.ReleaseMutex() } catch [System.ApplicationException] { $null = $_ }
+    $iconsLock.Dispose()
+    Remove-Variable iconsLock
+}
 
 # PSFzf: ctrl+t = file picker, ctrl+r = history picker
 if (Get-Module -ListAvailable PSFzf) {

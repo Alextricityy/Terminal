@@ -79,9 +79,10 @@ the profile, use `.\Set-TerminalTheme.ps1`, which takes the same arguments.
 Windows Terminal has no CSS, so both effects are a pixel shader that Terminal runs over each
 frame it draws. The shared code is [`terminal/neon.hlsli`](terminal/neon.hlsli).
 
-**The text shadow** is what lets the background art be bright. Behind and around text, the
-shader lays a soft dark backing, so every colour stays readable even over the sun, while the
-art shows at full strength everywhere else. It's on whenever a background image is:
+**The text shadow** is what lets the background art be bright. Behind each line of text, the
+shader lays a soft dark band, so every colour stays readable even over the sun, while the art
+shows at full strength everywhere else. The band follows whole lines and bridges the gaps
+between words rather than outlining each letter. It's on whenever a background image is:
 `terminal/shadow.hlsl` with the glow off, `terminal/glow.hlsl` with it on.
 
 **The glow** (`theme -Glow On`) adds a soft neon bloom to coloured text, like Vaporwave '95's
@@ -90,8 +91,8 @@ glow in VS Code:
 - Only saturated colours glow. Plain text in the foreground colour stays crisp, because a
   halo around every character smears it. Neon pink, aqua and mint bloom; near-whites and
   greys barely do.
-- Inside filled blocks of colour (prompt segments) the glow fades out, so it doesn't wash
-  out the dark text in them.
+- The halo only goes *around* glyphs, never over them, so letters, icons and the dark text
+  inside prompt segments stay as sharp as they are without the shader.
 
 Neither animates, so Terminal only redraws when the text changes and there's no idle GPU
 cost. Tune them with the constants at the top of `neon.hlsli` (shadow strength and reach,
