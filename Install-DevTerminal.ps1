@@ -1,36 +1,51 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Bootstraps a Windows Terminal + PowerShell 7 development environment
-    tuned for Node/TypeScript and .NET/C# work.
+    Sets up Windows Terminal + PowerShell 7 for Node/TypeScript and .NET/C#
+    work, with the Outrun and Vaporwave themes.
 
 .DESCRIPTION
-    Installs CLI tooling via winget, a Nerd Font, PowerShell modules, and
-    deploys the sibling config files (windows-terminal-settings.json,
-    Microsoft.PowerShell_profile.ps1, dev.omp.json).
+    1. Tools      CLI tools via winget (fzf, zoxide, ripgrep, bat, eza, delta, ...)
+    2. Font       CaskaydiaCove Nerd Font, per-user (no admin needed)
+    3. Modules    PSReadLine, Terminal-Icons, PSFzf, CompletionPredictor, posh-git
+    4. Config     points $PROFILE at this repo's profile, merges the kit into
+                  Windows Terminal's settings.json, sets delta as git's pager
 
-    Existing configs are backed up with a .bak-<timestamp> suffix.
+    Nothing is copied out of the repo: the profile, prompt, shader and
+    backgrounds are used in place, so `git pull` updates them. If you move
+    the repo, re-run with -SkipTools -SkipFont -SkipModules.
 
-.PARAMETER SkipTools
-    Skip winget package installation.
+    Your own Windows Terminal profiles, schemes and keybindings are kept, and
+    every file it changes is backed up first as <file>.bak-<timestamp>.
 
-.PARAMETER SkipFont
-    Skip Nerd Font installation.
+    Started from Windows PowerShell 5.1, it installs PowerShell 7 if needed
+    and re-runs itself there, passing on all arguments.
 
-.PARAMETER SkipModules
-    Skip PowerShell module installation.
+.PARAMETER Theme
+    Theme to start with: outrun (default) or vaporwave. Switch later with `theme`.
 
-.PARAMETER SkipConfig
-    Skip deploying settings.json / profile / theme.
+.PARAMETER Glow
+    On or Off: the neon glow. Default Off. Switch later with `theme -Glow On`.
+
+.PARAMETER Background
+    Animated (default), Static or None.
+
+.PARAMETER FallbackFont
+    If the Nerd Font can't be installed, use "Cascadia Mono" (ships with
+    Windows) so Terminal doesn't complain. Prompt icons won't render until a
+    Nerd Font is installed.
 
 .PARAMETER WhatIfOnly
-    Print what would happen without changing anything.
+    Show what would happen without changing anything.
 
 .EXAMPLE
     .\Install-DevTerminal.ps1
 
 .EXAMPLE
-    .\Install-DevTerminal.ps1 -SkipTools -SkipFont
+    .\Install-DevTerminal.ps1 -Theme Vaporwave -Glow On
+
+.EXAMPLE
+    .\Install-DevTerminal.ps1 -SkipTools -SkipFont -SkipModules    # config only
 #>
 [CmdletBinding()]
 param(
@@ -38,447 +53,198 @@ param(
     [switch]$SkipFont,
     [switch]$SkipModules,
     [switch]$SkipConfig,
-    [switch]$WhatIfOnly
+    [switch]$WhatIfOnly,
+    [string]$Theme,
+    [ValidateSet('On', 'Off')][string]$Glow,
+    [ValidateSet('Animated', 'Static', 'None')][string]$Background,
+    [switch]$FallbackFont
 )
 
 $ErrorActionPreference = 'Stop'
-$script:Root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$script:Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$script:Failures = @()
 
-#region helpers -------------------------------------------------------------
+#region 0. PowerShell 7 -------------------------------------------------------
 
-function Write-Step  { param([string]$M) Write-Host "`n=== $M" -ForegroundColor Cyan }
-function Write-Ok    { param([string]$M) Write-Host "  [ok]   $M" -ForegroundColor Green }
-function Write-Skip  { param([string]$M) Write-Host "  [skip] $M" -ForegroundColor DarkGray }
-function Write-Warn2 { param([string]$M) Write-Host "  [warn] $M" -ForegroundColor Yellow }
-function Write-Err2  { param([string]$M) Write-Host "  [fail] $M" -ForegroundColor Red; $script:Failures += $M }
+# Everything after this needs pwsh 7.4+. Keep this region Windows
+# PowerShell 5.1-compatible.
+if ($PSVersionTable.PSVersion -lt [version]'7.4') {
+    Write-Host "Running under PowerShell $($PSVersionTable.PSVersion); the rest of the setup needs PowerShell 7.4+." -ForegroundColor Yellow
 
-function Test-Command {
-    param([string]$Name)
-    [bool](Get-Command $Name -ErrorAction SilentlyContinue)
-}
-
-function Install-WingetPackage {
-    param(
-        [Parameter(Mandatory)][string]$Id,
-        [string]$Label = $Id,
-        [string]$ProbeCommand
-    )
-
-    if ($ProbeCommand -and (Test-Command $ProbeCommand)) {
-        Write-Skip "$Label already present ($ProbeCommand found on PATH)"
-        return
+    $pwsh = $null
+    foreach ($candidate in @((Get-Command pwsh -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1),
+                             "$env:ProgramFiles\PowerShell\7\pwsh.exe")) {
+        if ($candidate -and (Test-Path $candidate)) { $pwsh = $candidate; break }
+    }
+    if ($pwsh) {
+        $version = & $pwsh -NoLogo -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+        if ([version]$version -lt [version]'7.4') { $pwsh = $null }
     }
 
-    $installed = winget list --id $Id --exact --accept-source-agreements 2>$null | Out-String
-    if ($installed -match [regex]::Escape($Id)) {
-        Write-Skip "$Label already installed"
-        return
-    }
-
-    if ($WhatIfOnly) { Write-Host "  would install $Label ($Id)" -ForegroundColor DarkYellow; return }
-
-    Write-Host "  installing $Label ..." -ForegroundColor DarkCyan
-    $out = winget install --id $Id --exact --source winget `
-        --accept-package-agreements --accept-source-agreements `
-        --disable-interactivity 2>&1 | Out-String
-
-    if ($LASTEXITCODE -eq 0) {
-        Write-Ok $Label
-    }
-    elseif ($out -match 'already installed|No newer package') {
-        Write-Skip "$Label already installed"
-    }
-    else {
-        Write-Err2 "$Label (winget exit $LASTEXITCODE)"
-        Write-Verbose $out
-    }
-}
-
-function Install-PSModule {
-    <#
-        Capability-aware module install.
-
-        -AcceptLicense and -AllowPrerelease only exist on PowerShellGet 2.x+.
-        Windows PowerShell 5.1 ships 1.0.0.1, which does not have them, so we
-        inspect the installed cmdlet and pass only the parameters it supports.
-        Install-PSResource (PSResourceGet, bundled with pwsh 7.4+) is preferred
-        when present.
-    #>
-    param(
-        [Parameter(Mandatory)][string]$Name,
-        [switch]$AllowPrerelease
-    )
-
-    if (Get-Module -ListAvailable -Name $Name) {
-        Write-Skip "$Name already installed"
-        return
-    }
-    if ($WhatIfOnly) { Write-Host "  would install module $Name" -ForegroundColor DarkYellow; return }
-
-    # Preferred: PSResourceGet
-    if (Get-Command Install-PSResource -ErrorAction SilentlyContinue) {
-        try {
-            $p = @{ Name = $Name; Scope = 'CurrentUser'; TrustRepository = $true; ErrorAction = 'Stop' }
-            if ($AllowPrerelease) { $p.Prerelease = $true }
-            Install-PSResource @p
-            Write-Ok "module $Name"
+    if (-not $pwsh) {
+        if ($WhatIfOnly) {
+            Write-Host '  would install PowerShell 7 (winget: Microsoft.PowerShell), then continue there' -ForegroundColor DarkYellow
             return
         }
-        catch { Write-Warn2 "Install-PSResource failed for $Name -- falling back to Install-Module" }
+        Write-Host '  installing PowerShell 7 ...' -ForegroundColor Cyan
+        winget install --id Microsoft.PowerShell --exact --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity
+        $pwsh = "$env:ProgramFiles\PowerShell\7\pwsh.exe"
+        if (-not (Test-Path $pwsh)) { throw 'PowerShell 7 did not install. Install it (winget install Microsoft.PowerShell) and re-run this script from pwsh.' }
     }
 
-    # Fallback: Install-Module with only the parameters this client understands
-    try {
-        $supported = (Get-Command Install-Module).Parameters.Keys
-        $p = @{ Name = $Name; Scope = 'CurrentUser'; Force = $true; ErrorAction = 'Stop' }
-        if ($supported -contains 'AcceptLicense')  { $p.AcceptLicense = $true }
-        if ($supported -contains 'AllowClobber')   { $p.AllowClobber  = $true }
-        if ($AllowPrerelease -and $supported -contains 'AllowPrerelease') { $p.AllowPrerelease = $true }
-        Install-Module @p
-        Write-Ok "module $Name"
+    # Pass on every argument: switches by name, values as name + value.
+    $forward = @()
+    foreach ($key in $PSBoundParameters.Keys) {
+        $value = $PSBoundParameters[$key]
+        if ($value -is [System.Management.Automation.SwitchParameter]) {
+            if ($value.IsPresent) { $forward += "-$key" }
+        }
+        else { $forward += "-$key"; $forward += "$value" }
     }
-    catch { Write-Err2 "module $Name -- $($_.Exception.Message)" }
-}
-
-function Test-FontInstalled {
-    param([Parameter(Mandatory)][string]$Pattern)
-    try {
-        Add-Type -AssemblyName System.Drawing -ErrorAction Stop
-        $families = (New-Object System.Drawing.Text.InstalledFontCollection).Families.Name
-        return [bool]($families | Where-Object { $_ -like $Pattern })
-    }
-    catch { return $false }
-}
-
-function Backup-File {
-    param([string]$Path)
-    if (Test-Path $Path) {
-        $bak = "$Path.bak-$script:Stamp"
-        Copy-Item $Path $bak -Force
-        Write-Warn2 "backed up existing file -> $(Split-Path -Leaf $bak)"
-    }
-}
-
-function Copy-Config {
-    param(
-        [Parameter(Mandatory)][string]$Source,
-        [Parameter(Mandatory)][string]$Destination,
-        [Parameter(Mandatory)][string]$Label
-    )
-    if (-not (Test-Path $Source)) { Write-Err2 "$Label -- source missing: $Source"; return }
-    if ($WhatIfOnly) { Write-Host "  would write $Label -> $Destination" -ForegroundColor DarkYellow; return }
-
-    $dir = Split-Path -Parent $Destination
-    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    Backup-File $Destination
-    Copy-Item $Source $Destination -Force
-    Write-Ok "$Label -> $Destination"
+    Write-Host "  continuing in $pwsh" -ForegroundColor Cyan
+    & $pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath @forward
+    exit $LASTEXITCODE
 }
 
 #endregion
 
+Import-Module (Join-Path $PSScriptRoot 'lib\DevTerminal.psm1') -Force
+$dry = [bool]$WhatIfOnly
+
 Write-Host @'
-+------------------------------------------------------------+
-|  Windows Terminal dev setup  --  pwsh 7 / Node+TS / .NET    |
-+------------------------------------------------------------+
++-------------------------------------------------------------+
+|  dev-terminal  --  pwsh 7 / Node+TS / .NET / Outrun+Vaporwave |
++-------------------------------------------------------------+
 '@ -ForegroundColor Magenta
+if ($dry) { Write-DTWarn 'DRY RUN: nothing will be changed.' }
 
-if ($WhatIfOnly) { Write-Warn2 'DRY RUN -- nothing will be changed.' }
-
-#region 1. winget ------------------------------------------------------------
+#region 1. tools --------------------------------------------------------------
 
 if (-not $SkipTools) {
-    Write-Step '1/5  Command-line tooling (winget)'
-
-    if (-not (Test-Command winget)) {
-        Write-Err2 'winget not found. Install "App Installer" from the Microsoft Store, then re-run.'
+    Write-DTStep '1/4  CLI tools (winget)'
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        Write-DTFail 'winget not found. Install "App Installer" from the Microsoft Store, then re-run.'
     }
     else {
-        # Core shell + terminal
-        Install-WingetPackage -Id 'Microsoft.PowerShell'           -Label 'PowerShell 7'      -ProbeCommand 'pwsh'
-        Install-WingetPackage -Id 'Microsoft.WindowsTerminal'      -Label 'Windows Terminal'
-        Install-WingetPackage -Id 'JanDeDobbeleer.OhMyPosh'        -Label 'oh-my-posh'        -ProbeCommand 'oh-my-posh'
-
-        # Navigation / search -- these are what actually save keystrokes
-        Install-WingetPackage -Id 'junegunn.fzf'                   -Label 'fzf'               -ProbeCommand 'fzf'
-        Install-WingetPackage -Id 'ajeetdsouza.zoxide'             -Label 'zoxide'            -ProbeCommand 'zoxide'
-        Install-WingetPackage -Id 'BurntSushi.ripgrep.MSVC'        -Label 'ripgrep'           -ProbeCommand 'rg'
-        Install-WingetPackage -Id 'sharkdp.fd'                     -Label 'fd'                -ProbeCommand 'fd'
-        Install-WingetPackage -Id 'sharkdp.bat'                    -Label 'bat'               -ProbeCommand 'bat'
-        Install-WingetPackage -Id 'eza-community.eza'              -Label 'eza'               -ProbeCommand 'eza'
-        Install-WingetPackage -Id 'jqlang.jq'                      -Label 'jq'                -ProbeCommand 'jq'
-
-        # Git workflow
-        Install-WingetPackage -Id 'Git.Git'                        -Label 'Git'               -ProbeCommand 'git'
-        Install-WingetPackage -Id 'GitHub.cli'                     -Label 'GitHub CLI'        -ProbeCommand 'gh'
-        Install-WingetPackage -Id 'JesseDuffield.lazygit'          -Label 'lazygit'           -ProbeCommand 'lazygit'
-        Install-WingetPackage -Id 'dandavison.delta'               -Label 'delta (git pager)' -ProbeCommand 'delta'
-
-        # Node / TypeScript
-        Install-WingetPackage -Id 'CoreyButler.NVMforWindows'      -Label 'nvm for Windows'   -ProbeCommand 'nvm'
-        Install-WingetPackage -Id 'pnpm.pnpm'                      -Label 'pnpm'              -ProbeCommand 'pnpm'
-
-        # .NET / C#
-        Install-WingetPackage -Id 'Microsoft.DotNet.SDK.9'         -Label '.NET 9 SDK'
-        Install-WingetPackage -Id 'Microsoft.AzureCLI'             -Label 'Azure CLI'         -ProbeCommand 'az'
-
-        # Quality of life
-        Install-WingetPackage -Id 'Microsoft.PowerToys'            -Label 'PowerToys'
+        $packages = @(
+            @{ Id = 'Microsoft.WindowsTerminal';  Label = 'Windows Terminal' }
+            @{ Id = 'JanDeDobbeleer.OhMyPosh';    Label = 'oh-my-posh';        Probe = 'oh-my-posh' }
+            @{ Id = 'junegunn.fzf';               Label = 'fzf';               Probe = 'fzf' }
+            @{ Id = 'ajeetdsouza.zoxide';         Label = 'zoxide';            Probe = 'zoxide' }
+            @{ Id = 'BurntSushi.ripgrep.MSVC';    Label = 'ripgrep';           Probe = 'rg' }
+            @{ Id = 'sharkdp.fd';                 Label = 'fd';                Probe = 'fd' }
+            @{ Id = 'sharkdp.bat';                Label = 'bat';               Probe = 'bat' }
+            @{ Id = 'eza-community.eza';          Label = 'eza';               Probe = 'eza' }
+            @{ Id = 'jqlang.jq';                  Label = 'jq';                Probe = 'jq' }
+            @{ Id = 'Git.Git';                    Label = 'Git';               Probe = 'git' }
+            @{ Id = 'GitHub.cli';                 Label = 'GitHub CLI';        Probe = 'gh' }
+            @{ Id = 'JesseDuffield.lazygit';      Label = 'lazygit';           Probe = 'lazygit' }
+            @{ Id = 'dandavison.delta';           Label = 'delta (git pager)'; Probe = 'delta' }
+            @{ Id = 'CoreyButler.NVMforWindows';  Label = 'nvm for Windows';   Probe = 'nvm' }
+            @{ Id = 'pnpm.pnpm';                  Label = 'pnpm';              Probe = 'pnpm' }
+            @{ Id = 'Microsoft.DotNet.SDK.9';     Label = '.NET 9 SDK' }
+            @{ Id = 'Microsoft.AzureCLI';         Label = 'Azure CLI';         Probe = 'az' }
+            @{ Id = 'Microsoft.PowerToys';        Label = 'PowerToys' }
+        )
+        foreach ($p in $packages) {
+            Install-WingetPackage -Id $p.Id -Label $p.Label -ProbeCommand $p.Probe -DryRun:$dry
+        }
+        # Tools installed just now aren't on this session's PATH yet.
+        $env:PATH = [Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('PATH', 'User')
     }
 }
-else { Write-Step '1/5  Tooling -- skipped' }
+else { Write-DTStep '1/4  Tools: skipped' }
 
 #endregion
 
-#region 2. font --------------------------------------------------------------
+#region 2. font ---------------------------------------------------------------
 
+$fontFace = $null
 if (-not $SkipFont) {
-    Write-Step '2/5  Nerd Font (CaskaydiaCove)'
-
-    if (Test-FontInstalled 'CaskaydiaCove*') {
-        Write-Skip 'CaskaydiaCove Nerd Font already installed'
+    Write-DTStep '2/4  Nerd Font (CaskaydiaCove)'
+    $fontOk = Install-NerdFont -DryRun:$dry
+    if (-not $fontOk -and $FallbackFont) {
+        Write-DTWarn 'Using "Cascadia Mono" until a Nerd Font is installed; prompt icons will show as boxes.'
+        $fontFace = 'Cascadia Mono'
     }
-    elseif ($WhatIfOnly) {
-        Write-Host '  would install CaskaydiaCove Nerd Font' -ForegroundColor DarkYellow
-    }
-    else {
-        $done = $false
-
-        # oh-my-posh ships a font installer; --user avoids needing elevation
-        if (Test-Command 'oh-my-posh') {
-            try {
-                & oh-my-posh font install CascadiaCode --user 2>&1 | Out-Null
-                $done = Test-FontInstalled 'CaskaydiaCove*'
-                if ($done) { Write-Ok 'CaskaydiaCove Nerd Font (via oh-my-posh)' }
-            }
-            catch { }
-        }
-
-        if (-not $done) {
-            Write-Warn2 'Automatic font install did not complete.'
-            Write-Warn2 'Run Fix-DevTerminalSetup.ps1 -FontOnly, which downloads and'
-            Write-Warn2 'registers the font per-user without needing admin rights.'
-        }
+    elseif (-not $fontOk) {
+        Write-DTInfo 'Re-run with -FallbackFont to use a stock font in the meantime.'
     }
 }
-else { Write-Step '2/5  Font -- skipped' }
+else { Write-DTStep '2/4  Font: skipped' }
 
 #endregion
 
-#region 3. modules -----------------------------------------------------------
+#region 3. modules ------------------------------------------------------------
 
 if (-not $SkipModules) {
-    Write-Step '3/5  PowerShell modules'
-
-    if ($PSVersionTable.PSVersion.Major -lt 7) {
-        Write-Warn2 'Running under Windows PowerShell 5.1.'
-        Write-Warn2 'Modules installed here go to a different path than pwsh 7 reads, and'
-        Write-Warn2 'PowerShellGet 1.0.0.1 here lacks -AcceptLicense / -AllowPrerelease.'
-
-        if (Test-Command pwsh) {
-            Write-Warn2 'pwsh 7 found -- re-running the module step there.'
-            $self = $PSCommandPath
-            $fwd = @('-SkipTools', '-SkipFont', '-SkipConfig')
-            if ($WhatIfOnly) { $fwd += '-WhatIfOnly' }   # keep a dry run dry
-            & pwsh -NoLogo -NoProfile -File $self @fwd
-            Write-Ok 'module step delegated to pwsh 7'
-            $SkipModules = $true
+    Write-DTStep '3/4  PowerShell modules'
+    if (-not $dry -and -not (Get-Command Install-PSResource -ErrorAction SilentlyContinue)) {
+        try {
+            if ((Get-PSRepository -Name PSGallery).InstallationPolicy -ne 'Trusted') {
+                Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+            }
         }
-        else {
-            Write-Warn2 'pwsh 7 not on PATH yet. Reopen your terminal and re-run this script.'
-        }
+        catch { Write-DTWarn 'Could not mark PSGallery trusted; you may get prompts.' }
     }
-
-    if (-not $SkipModules) {
-
-        # TLS 1.2 + NuGet provider: both are prerequisites the gallery needs
-        # and both are commonly missing on a fresh machine.
-        if (-not $WhatIfOnly) {
-            try {
-                [Net.ServicePointManager]::SecurityProtocol =
-                    [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-            }
-            catch { }
-
-            try {
-                $nuget = Get-PackageProvider -Name NuGet -ErrorAction SilentlyContinue
-                if (-not $nuget -or $nuget.Version -lt [version]'2.8.5.201') {
-                    Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Scope CurrentUser -Force | Out-Null
-                    Write-Ok 'NuGet package provider'
-                }
-            }
-            catch { Write-Warn2 "NuGet provider: $($_.Exception.Message)" }
-
-            try {
-                if ((Get-PSRepository -Name PSGallery).InstallationPolicy -ne 'Trusted') {
-                    Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
-                }
-            }
-            catch { Write-Warn2 'could not mark PSGallery trusted; you may get prompts' }
-        }
-
-        Install-PSModule 'PSReadLine' -AllowPrerelease   # inline + list predictions
-        Install-PSModule 'Terminal-Icons'                # file-type glyphs in ls output
-        Install-PSModule 'PSFzf'                         # ctrl+t / ctrl+r fuzzy pickers
-        Install-PSModule 'CompletionPredictor'           # predictions from tab-completion
-        Install-PSModule 'posh-git'                      # git tab completion
-    }
+    Install-DTModule PSReadLine -Prerelease -DryRun:$dry   # inline + list predictions
+    Install-DTModule Terminal-Icons -DryRun:$dry           # file-type glyphs in ls
+    Install-DTModule PSFzf -DryRun:$dry                    # Ctrl+T / Ctrl+R fuzzy pickers
+    Install-DTModule CompletionPredictor -DryRun:$dry      # predictions from tab completion
+    Install-DTModule posh-git -DryRun:$dry                 # git tab completion
 }
-else { Write-Step '3/5  Modules -- skipped' }
+else { Write-DTStep '3/4  Modules: skipped' }
 
 #endregion
 
-#region 4. config ------------------------------------------------------------
+#region 4. config -------------------------------------------------------------
 
 if (-not $SkipConfig) {
-    Write-Step '4/5  Deploying configuration'
+    Write-DTStep '4/4  Configuration'
 
-    # --- oh-my-posh theme
-    $themeDir = Join-Path $env:USERPROFILE '.config\oh-my-posh'
-    Copy-Config -Source (Join-Path $Root 'dev.omp.json') `
-                -Destination (Join-Path $themeDir 'dev.omp.json') `
-                -Label 'oh-my-posh theme'
-
-    # --- PowerShell 7 profile
-    #
-    # Do NOT assume "$env:USERPROFILE\Documents". On machines with OneDrive
-    # Known Folder Move (common on managed/corporate builds) Documents is
-    # redirected to e.g. "C:\Users\<you>\OneDrive - <Org>\Documents", and
-    # writing to the unredirected path silently produces a profile that
-    # PowerShell never loads. Ask the shell where its own profile lives.
-    if ($PSVersionTable.PSVersion.Major -ge 7) {
-        $pwshProfile = $PROFILE.CurrentUserCurrentHost
+    # Files from a downloaded ZIP carry "downloaded from the internet" marks,
+    # and the RemoteSigned execution policy then refuses to load the profile.
+    if (-not $dry) {
+        Get-ChildItem (Get-DTRoot) -Recurse -File -Include *.ps1, *.psm1 | Unblock-File
     }
-    else {
-        $pwshProfile = & pwsh -NoLogo -NoProfile -Command '$PROFILE.CurrentUserCurrentHost' 2>$null
-        if (-not $pwshProfile) {
-            # Last resort: resolve the real Documents folder from the registry
-            $docs = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -Name 'Personal' -ErrorAction SilentlyContinue).Personal
-            if ($docs) { $docs = [Environment]::ExpandEnvironmentVariables($docs) }
-            else       { $docs = Join-Path $env:USERPROFILE 'Documents' }
-            $pwshProfile = Join-Path $docs 'PowerShell\Microsoft.PowerShell_profile.ps1'
+
+    $state = Get-DTState
+    if ($Theme) {
+        if ((Get-DTThemeName) -notcontains $Theme.ToLowerInvariant()) {
+            throw "Unknown theme '$Theme'. Available: $((Get-DTThemeName) -join ', ')"
         }
+        $state.theme = $Theme.ToLowerInvariant()
     }
-    Write-Host "  profile target: $pwshProfile" -ForegroundColor DarkGray
-    Copy-Config -Source (Join-Path $Root 'Microsoft.PowerShell_profile.ps1') `
-                -Destination $pwshProfile `
-                -Label 'PowerShell profile'
+    if ($Glow)       { $state.glow = $Glow -eq 'On' }
+    if ($Background) { $state.background = $Background.ToLowerInvariant() }
+    if (-not $dry)   { Save-DTState $state }
+    Write-DTInfo ("theme: {0}, glow {1}, background {2}" -f $state.theme, $(if ($state.glow) { 'on' } else { 'off' }), $state.background)
 
-    # --- Windows Terminal settings
-    $wtCandidates = @(
-        "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json"
-        "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe\LocalState\settings.json"
-        "$env:LOCALAPPDATA\Microsoft\Windows Terminal\settings.json"
-    )
-    $wtTarget = $wtCandidates | Where-Object { Test-Path (Split-Path -Parent $_) } | Select-Object -First 1
-
-    if ($wtTarget) {
-        # --- animated outrun background
-        #
-        # settings.json references it as "ms-appdata:///roaming/outrun-background.gif",
-        # which Windows Terminal resolves to its RoamingState folder. Put the file
-        # there. On an unpackaged install there is no RoamingState, so fall back to
-        # the settings folder and rewrite the reference to an absolute path.
-        $localState = Split-Path -Parent $wtTarget
-        $roaming    = Join-Path (Split-Path -Parent $localState) 'RoamingState'
-        $gifSource  = Join-Path $Root 'outrun-background.gif'
-
-        if (Test-Path $gifSource) {
-            if (Test-Path (Split-Path -Parent $roaming)) {
-                if (-not (Test-Path $roaming)) { New-Item -ItemType Directory -Path $roaming -Force | Out-Null }
-                Copy-Item $gifSource (Join-Path $roaming 'outrun-background.gif') -Force
-                Write-Ok "background -> $roaming"
-                $script:BgAbsolute = $null
-            }
-            else {
-                $fallback = Join-Path $localState 'outrun-background.gif'
-                Copy-Item $gifSource $fallback -Force
-                Write-Warn2 'Unpackaged Windows Terminal -- using an absolute background path.'
-                $script:BgAbsolute = $fallback
-            }
-        }
-        else {
-            Write-Warn2 'outrun-background.gif not found next to this script; background will be skipped.'
-            $script:BgAbsolute = 'NONE'
-        }
-
-        Copy-Config -Source (Join-Path $Root 'windows-terminal-settings.json') `
-                    -Destination $wtTarget `
-                    -Label 'Windows Terminal settings'
-
-        # Patch the background reference if we could not use ms-appdata
-        if ($script:BgAbsolute -and -not $WhatIfOnly) {
-            $raw = Get-Content $wtTarget -Raw
-            if ($script:BgAbsolute -eq 'NONE') {
-                $raw = $raw -replace '(?m)^\s*"backgroundImage.*?,\r?\n', ''
-                Write-Warn2 'background settings removed from settings.json'
-            }
-            else {
-                $esc = $script:BgAbsolute -replace '\\', '\\\\'
-                $raw = $raw -replace 'ms-appdata:///roaming/outrun-background\.gif', $esc
-                Write-Ok 'background path rewritten to absolute'
-            }
-            Set-Content -Path $wtTarget -Value $raw -Encoding utf8 -NoNewline
-        }
-    }
-    else {
-        Write-Warn2 'Windows Terminal settings folder not found. Launch Windows Terminal once, then re-run with -SkipTools -SkipFont -SkipModules.'
-    }
-
-    # --- git: use delta as the pager if it is available
-    if ((Test-Command git) -and (Test-Command delta) -and -not $WhatIfOnly) {
-        git config --global core.pager delta
-        git config --global interactive.diffFilter 'delta --color-only'
-        git config --global delta.navigate true
-        git config --global delta.line-numbers true
-        git config --global delta.side-by-side true
-        git config --global merge.conflictStyle zdiff3
-        Write-Ok 'git configured to use delta'
-    }
+    Install-DTProfile -DryRun:$dry
+    Update-TerminalSettings -State $state -DryRun:$dry -FontFace $fontFace
+    Set-DTGitDelta -DryRun:$dry
 }
-else { Write-Step '4/5  Config -- skipped' }
+else { Write-DTStep '4/4  Config: skipped' }
 
 #endregion
 
-#region 5. summary -----------------------------------------------------------
+#region summary ---------------------------------------------------------------
 
-Write-Step '5/5  Done'
-
-if ($script:Failures.Count) {
-    Write-Host "`n  $($script:Failures.Count) step(s) had problems:" -ForegroundColor Red
-    $script:Failures | ForEach-Object { Write-Host "    - $_" -ForegroundColor Red }
+$failures = Get-DTFailures
+if ($failures.Count) {
+    Write-Host "`nFinished with $($failures.Count) problem(s):" -ForegroundColor Yellow
+    $failures | ForEach-Object { Write-Host "  - $_" -ForegroundColor Yellow }
 }
 else {
-    Write-Host "`n  Everything applied cleanly." -ForegroundColor Green
+    Write-Host "`nDone." -ForegroundColor Green
 }
 
 Write-Host @'
 
-Next steps
-----------
-  1. Close and reopen Windows Terminal (settings are read at launch).
-  2. If glyphs look like boxes, set the font manually:
-     Settings -> Defaults -> Appearance -> Font face -> "CaskaydiaCove Nerd Font"
-  3. Run  Measure-Command { pwsh -NoLogo -Command exit }  to check startup cost.
-     Under ~400ms is healthy; if it is slower, comment out the gh/az
-     completion block in the profile.
+Open a new Windows Terminal tab. If you installed the font, quit Terminal
+completely first (every window): fonts are only picked up at start.
 
-Key bindings worth memorising
------------------------------
-  alt+shift+d       split pane (auto direction)
-  alt+shift++ / -   split right / down explicitly
-  alt+<arrow>       move focus between panes
-  ctrl+alt+<arrow>  resize the focused pane
-  alt+shift+z       zoom the focused pane to full tab
-  ctrl+shift+w      close pane
-  ctrl+shift+p      command palette
-  ctrl+shift+space  profile picker
-  ctrl+r            fuzzy history search (fzf)
-  ctrl+t            fuzzy file picker (fzf)
-  ctrl+f            fuzzy-cd (zoxide + fzf)
-  win+`             quake-mode drop-down terminal
+  theme vaporwave        switch theme (Terminal updates live)
+  theme -Glow On         neon glow
+  theme -Background Static | None
 
 '@ -ForegroundColor Gray
 

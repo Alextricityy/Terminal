@@ -1,0 +1,57 @@
+// A user's Windows Terminal settings.json, as Terminal writes it (with
+// comments), before dev-terminal is merged in.
+{
+    "$schema": "https://aka.ms/terminal-profiles-schema",
+    "defaultProfile": "{61c54bbd-c2c6-5271-96e7-009a87ff44bf}",
+    "launchMode": "default",
+    "myOwnGlobal": "keep me",
+    "profiles": {
+        "defaults": {
+            "font": { "size": 13, "face": "Consolas" },
+            "experimental.retroTerminalEffect": true
+        },
+        "list": [
+            {
+                // Terminal's own PowerShell 7 profile: the kit takes it over
+                "guid": "{574e775e-4f2a-5b96-ac1e-a2962a402336}",
+                "name": "PowerShell",
+                "source": "Windows.Terminal.PowershellCore",
+                "tabColor": "#123456"
+            },
+            {
+                "guid": "{aaaaaaaa-0000-0000-0000-000000000001}",
+                "name": "My SSH box",
+                "commandline": "ssh me@example.invalid",
+                "colorScheme": "My Scheme"
+            },
+            {
+                "guid": "{bbbbbbbb-0000-0000-0000-000000000002}",
+                "name": "Ubuntu-24.04",
+                "source": "Microsoft.WSL",
+                "hidden": false
+            },
+            {
+                "guid": "{cccccccc-0000-0000-0000-000000000003}",
+                "name": "Debian",
+                "source": "Windows.Terminal.Wsl",
+                "colorScheme": "My Scheme",
+                "hidden": false
+            }
+        ]
+    },
+    "schemes": [
+        { "name": "My Scheme", "background": "#000000", "foreground": "#FFFFFF" },
+        { "name": "Outrun", "background": "#FF0000", "foreground": "#00FF00" }
+    ],
+    "actions": [
+        { "command": { "action": "sendInput", "input": "ls\r" }, "id": "User.sendInput.MINE0001" },
+        { "command": { "split": "auto", "action": "splitPane", "splitMode": "duplicate" }, "id": "User.splitPane.OLDKIT01" },
+        { "command": "toggleFullscreen", "keys": "ctrl+shift+p" }
+    ],
+    "keybindings": [
+        { "id": "User.sendInput.MINE0001", "keys": "ctrl+alt+l" },
+        { "id": "User.splitPane.OLDKIT01", "keys": "ctrl+alt+9" },
+        { "id": "Terminal.IncreaseFontSize", "keys": "ctrl+=" },
+        { "id": "Terminal.OpenSettingsUI", "keys": "ctrl+," }
+    ]
+}

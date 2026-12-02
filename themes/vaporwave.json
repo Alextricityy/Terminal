@@ -1,0 +1,90 @@
+{
+  "name": "Vaporwave",
+  "description": "Dusky violet and pastel neon, matched to the Vaporwave '95 VS Code theme.",
+  "terminal": {
+    "main": {
+      "background": "#19122A",
+      "foreground": "#E6DCF7",
+      "cursorColor": "#FF8AD8",
+      "selectionBackground": "#4A3466",
+      "black": "#3A2C55",
+      "red": "#FF5C80",
+      "green": "#8AF5C8",
+      "yellow": "#FFF0A6",
+      "blue": "#62D6FF",
+      "purple": "#FF8AD8",
+      "cyan": "#7EE8E0",
+      "white": "#D6CBEA",
+      "brightBlack": "#8B7AAE",
+      "brightRed": "#FF8AA3",
+      "brightGreen": "#B4FADC",
+      "brightYellow": "#FFF8CC",
+      "brightBlue": "#9BE4FF",
+      "brightPurple": "#FFB3E6",
+      "brightCyan": "#B4F4EE",
+      "brightWhite": "#FFFFFF"
+    },
+    "admin": {
+      "background": "#3B0F2E",
+      "cursorColor": "#FF5C80",
+      "selectionBackground": "#6B2352"
+    },
+    "night": {
+      "background": "#120C20",
+      "cursorColor": "#62D6FF",
+      "selectionBackground": "#3D2B58"
+    }
+  },
+  "accents": ["red", "brightBlack"],
+  "prompt": {
+    "base": "#120C20",
+    "surface": "#3A2C55",
+    "overlay": "#8B7AAE",
+    "text": "#E6DCF7",
+    "red": "#FF5C80",
+    "orange": "#FFBFA3",
+    "yellow": "#FFF0A6",
+    "green": "#8AF5C8",
+    "sky": "#9BE4FF",
+    "blue": "#62D6FF",
+    "violet": "#BF8BFF",
+    "pink": "#FF8AD8"
+  },
+  "syntax": {
+    "Command": "#62D6FF",
+    "Parameter": "#FFBFA3",
+    "Operator": "#62D6FF",
+    "Variable": "#C7B8FF",
+    "String": "#8AF5C8",
+    "Number": "#FF8AD8",
+    "Type": "#FFF0A6",
+    "Comment": "#8B7AAE",
+    "Keyword": "#BF8BFF",
+    "Member": "#E6DCF7",
+    "Error": "#FF5C80",
+    "Selection": "#4A3466",
+    "InlinePrediction": "#6B5A8A",
+    "ListPrediction": "#8B7AAE",
+    "ListPredictionSelected": "#3A2C55"
+  },
+  "fzf": {
+    "bg+": "#3A2C55",
+    "bg": "#120C20",
+    "spinner": "#FF8AD8",
+    "hl": "#FF8AD8",
+    "fg": "#D6CBEA",
+    "header": "#FFB3E6",
+    "info": "#BF8BFF",
+    "pointer": "#62D6FF",
+    "marker": "#8AF5C8",
+    "fg+": "#E6DCF7",
+    "prompt": "#62D6FF",
+    "hl+": "#FFF0A6",
+    "border": "#8B7AAE"
+  },
+  "background": {
+    "animated": "backgrounds/vaporwave.gif",
+    "static": "backgrounds/vaporwave.png",
+    "opacity": 0.14
+  }
+}
