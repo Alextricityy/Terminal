@@ -11,9 +11,11 @@
 // underneath, and the text layer is transparent (alpha 0) wherever there is
 // no text, so the shader can cover parts of the image by raising alpha.
 //
-// THE SHADOW lets the background art be bright. Behind and around text the
-// shader lays a soft dark backing, so every text colour stays readable even
-// over the sun, while the art shows at full strength everywhere else.
+// THE SHADOW lets the background art be bright. Behind each line of text the
+// shader lays a soft dark band, so every text colour stays readable even
+// over the sun, while the art shows at full strength everywhere else. The
+// band's sampling area is wider than it is tall, so it follows lines of
+// text and bridges the gaps between words instead of outlining each letter.
 // tools/Test-Contrast.ps1 reads SHADOW_OPACITY and SHADOW_COLOR from this
 // file and checks every colour over the shadowed art.
 //
@@ -24,6 +26,8 @@
 // barely do. The halo is two Gaussian-weighted Vogel disks (golden-angle
 // spirals): a tight one for the bright rim and a wide one for the soft
 // bloom, the same layering as the VS Code text-shadows (2px, 6px, 12px).
+// The halo is only added around glyphs, never on them, so letters, icons and
+// the dark text inside prompt segments stay as sharp as without the shader.
 //
 // Must compile as ps_4_0, so loops have constant bounds and are unrolled.
 // tests/Repo.Tests.ps1 checks both shaders with tools/Test-Shader.ps1.
@@ -40,10 +44,10 @@ cbuffer PixelShaderSettings {
 
 // ---- tunables --------------------------------------------------------------
 
-#define SHADOW_OPACITY 0.78                       // darkness of the backing right behind text
+#define SHADOW_OPACITY 0.75                        // darkness of the band behind text
 #define SHADOW_COLOR   float3(0.035, 0.020, 0.070) // near-black violet
-#define SHADOW_RADIUS  10.0   // how far the backing reaches past the text, in DIPs (scaled by Scale)
-#define SHADOW_FILL    0.12   // weighted share of the neighbourhood that is text at which the backing is full
+#define SHADOW_REACH   float2(20.0, 9.0)  // how far the band reaches past text, in DIPs: across, up/down
+#define SHADOW_FILL    0.14   // weighted share of the area that is text at which the band is full
 
 #define GLOW_STRENGTH  1.15   // overall brightness of the halo
 #define RIM_RADIUS     3.0    // tight halo radius, in DIPs
@@ -57,36 +61,35 @@ cbuffer PixelShaderSettings {
 
 // ---------------------------------------------------------------------------
 
-static const int   SHADOW_TAPS  = 40;
+static const int   SHADOW_TAPS  = 48;
 static const int   RIM_TAPS     = 16;
 static const int   BLOOM_TAPS   = 32;
 static const float GOLDEN_ANGLE = 2.39996323;
 
-// Offset of tap i of n on a Vogel disk of the given radius, in uv units.
-float2 VogelTap(int i, const int n, float radiusPx)
+// Tap i of n on a Vogel disk (golden-angle spiral) of radius 1, and its
+// Gaussian weight. Stretch the offset to get an ellipse.
+float2 VogelTap(int i, const int n, out float weight)
 {
-    float r = radiusPx * sqrt((i + 0.5) / n);
+    float r = sqrt((i + 0.5) / n);
     float a = i * GOLDEN_ANGLE;
-    return float2(cos(a), sin(a)) * r / Resolution;
+    weight = exp(-2.0 * r * r);    // sigma = half the radius
+    return float2(cos(a), sin(a)) * r;
 }
 
-// How much of the neighbourhood of uv is text (or any cell with a colour of
-// its own, like a prompt segment), Gaussian-weighted so the backing fades
-// out smoothly instead of showing the sampling pattern at its edge: 0 to 1.
-float TextCoverage(float2 uv, float radiusPx)
+// How much of the elliptical area around uv is text (or any cell with a
+// colour of its own, like a prompt segment), Gaussian-weighted so the band
+// fades out smoothly instead of showing the sampling pattern: 0 to 1.
+float TextCoverage(float2 uv, float2 reachPx)
 {
-    float sigma  = radiusPx * 0.5;
-    float sum    = 0.0;
-    float weight = 0.0;
+    float sum = 0.0, total = 0.0, w;
     [unroll]
     for (int i = 0; i < SHADOW_TAPS; i++)
     {
-        float r = radiusPx * sqrt((i + 0.5) / SHADOW_TAPS);
-        float w = exp(-(r * r) / (2.0 * sigma * sigma));
-        sum    += shaderTexture.Sample(samplerState, uv + VogelTap(i, SHADOW_TAPS, radiusPx)).a * w;
-        weight += w;
+        float2 o = VogelTap(i, SHADOW_TAPS, w) * reachPx / Resolution;
+        sum   += shaderTexture.Sample(samplerState, uv + o).a * w;
+        total += w;
     }
-    return sum / weight;
+    return sum / total;
 }
 
 // How much light a pixel contributes to the glow (rgb, premultiplied), and
@@ -109,19 +112,27 @@ float4 GlowSource(float4 c)
 // the share of the neighbourhood that glows.
 float4 Halo(float2 uv, float radiusPx, const int taps)
 {
-    float  sigma  = radiusPx * 0.5;
-    float4 sum    = 0.0;
-    float  weight = 0.0;
-
+    float4 sum = 0.0;
+    float  total = 0.0, w;
     [unroll]
     for (int i = 0; i < taps; i++)
     {
-        float r = radiusPx * sqrt((i + 0.5) / taps);
-        float w = exp(-(r * r) / (2.0 * sigma * sigma));
-        sum    += GlowSource(shaderTexture.Sample(samplerState, uv + VogelTap(i, taps, radiusPx))) * w;
-        weight += w;
+        float2 o = VogelTap(i, taps, w) * radiusPx / Resolution;
+        sum   += GlowSource(shaderTexture.Sample(samplerState, uv + o)) * w;
+        total += w;
     }
-    return sum / weight;
+    return sum / total;
+}
+
+// How much of this pixel is a glyph or a coloured cell, 0 to 1. With a
+// background image that is simply the text layer's alpha. Without one the
+// layer is opaque everywhere, so use the distance from the background colour.
+float Ink(float4 c)
+{
+    if (Background.a < 0.01)
+        return c.a;
+    float3 d = abs(c.rgb - Background.rgb);
+    return saturate(max(d.r, max(d.g, d.b)) * 6.0);
 }
 
 float4 Neon(float2 tex, const bool glowOn)
@@ -129,8 +140,8 @@ float4 Neon(float2 tex, const bool glowOn)
     float4 color = shaderTexture.Sample(samplerState, tex);
     float  scale = max(Scale, 1.0);
 
-    // Shadow: a premultiplied dark backing, with the text composited over it.
-    float  cover  = TextCoverage(tex, SHADOW_RADIUS * scale);
+    // Shadow: a premultiplied dark band, with the text composited over it.
+    float  cover  = TextCoverage(tex, SHADOW_REACH * scale);
     float  shadow = SHADOW_OPACITY * smoothstep(0.0, SHADOW_FILL, cover);
     color.rgb += SHADOW_COLOR * shadow * (1.0 - color.a);
     color.a   += shadow * (1.0 - color.a);
@@ -143,13 +154,14 @@ float4 Neon(float2 tex, const bool glowOn)
     float3 glow  = (rim.rgb * RIM_WEIGHT + bloom.rgb * BLOOM_WEIGHT) * GLOW_STRENGTH;
 
     // Inside a filled coloured block (a prompt segment, a selection) nearly
-    // the whole neighbourhood glows, and blooming over the dark text in it
-    // would wash that text out. Thin glyphs never fill their neighbourhood,
-    // so fade the glow out only where coverage is close to total.
+    // the whole neighbourhood glows; fade the glow out there.
     glow *= 1.0 - smoothstep(FILL_LOW, FILL_HIGH, rim.a);
 
-    // Screen blend, so glow over a glyph brightens it without clipping to
-    // white. Alpha rises with the glow, so the halo also shows over a
+    // Only around glyphs, never on them: a halo laid over a letter or icon
+    // blurs it.
+    glow *= 1.0 - Ink(shaderTexture.Sample(samplerState, tex));
+
+    // Screen blend. Alpha rises with the glow, so the halo also shows over a
     // background image (the output stays valid premultiplied colour).
     float3 rgb   = color.rgb + glow * (1.0 - color.rgb);
     float  alpha = saturate(color.a + max(glow.r, max(glow.g, glow.b)));
