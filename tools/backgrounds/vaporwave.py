@@ -6,8 +6,10 @@ over the 40 frames the grid advances by exactly one line spacing, and every
 other moving part (star twinkle) completes a whole number of cycles, so
 frame 40 would be identical to frame 0.
 
-Colours are taken from the Vaporwave '95 VS Code theme. The image is shown
-behind text at about 20% opacity, so it can be vivid.
+The scene is drawn in vivid neon, then graded down (see grade()) to the
+brightness it is shown at. Terminal shows the result at full opacity, so it
+keeps its colour: dimming a bright image with a low opacity instead blends
+every colour towards the background and turns it grey (orange turns brown).
 
     python -m pip install -r tools/backgrounds/requirements.txt
     python tools/backgrounds/vaporwave.py
@@ -32,16 +34,22 @@ HORIZON = 0.60              # horizon height, as a fraction of H
 
 OUT = Path(__file__).resolve().parents[2] / "themes" / "backgrounds"
 
-# Vaporwave '95 palette
-DUSK = (0x24, 0x1A, 0x36)
+# Neon palette, before grading. Magenta, violet and blue keep their colour
+# when darkened; yellow and orange turn olive and brown, so the sun avoids them.
 NIGHT = (0x19, 0x12, 0x2A)
-LILAC = (0xBF, 0x8B, 0xFF)
-PINK = (0xFF, 0x8A, 0xD8)
-AQUA = (0x62, 0xD6, 0xFF)
-MINT = (0x8A, 0xF5, 0xC8)
-LEMON = (0xFF, 0xF0, 0xA6)
-PEACH = (0xFF, 0xBF, 0xA3)
+PINK = (0xFF, 0x3C, 0xAC)
+ROSE = (0xFF, 0x7A, 0xC8)
+VIOLET = (0xB0, 0x48, 0xFF)
+AQUA = (0x2C, 0xD2, 0xFF)
 SILHOUETTE = (0x12, 0x0B, 0x22)
+
+# Grading: luminance is compressed so the brightest area (the sun) lands at
+# MAX_LUMINANCE, which keeps every text colour readable over it (see
+# tools/Test-Contrast.ps1). Hue and saturation are kept. KNEE sets how much
+# the darks are lifted relative to the highlights: smaller keeps more of the
+# difference between sky and sun.
+MAX_LUMINANCE = 0.036
+KNEE = 0.06
 
 
 def lerp(a: float, b: float, t: float) -> float:
@@ -66,11 +74,11 @@ def draw_sky(w: int, h: int, horizon: int) -> Image.Image:
     sky = Image.new("RGB", (w, h), NIGHT)
     d = ImageDraw.Draw(sky)
     stops = [
-        (0.00, (0x14, 0x0C, 0x26)),
-        (0.45, (0x2E, 0x1B, 0x4D)),
-        (0.75, (0x5A, 0x2B, 0x72)),
-        (0.92, (0x9A, 0x4A, 0x96)),
-        (1.00, (0xE0, 0x7A, 0xB8)),
+        (0.00, (0x12, 0x0A, 0x2C)),
+        (0.45, (0x2A, 0x12, 0x5C)),
+        (0.75, (0x58, 0x18, 0x88)),
+        (0.92, (0x96, 0x22, 0x96)),
+        (1.00, (0xD0, 0x30, 0x9C)),
     ]
     for y in range(horizon):
         d.line([(0, y), (w, y)], fill=gradient(stops, y / horizon))
@@ -90,7 +98,7 @@ def star_field(w: int, horizon: int, count: int = 90, seed: int = 95) -> list[tu
         size = rng.choice([1, 1, 1, 2]) * SS * 0.6
         cycles = rng.choice([1, 2])          # whole cycles per loop: seamless
         phase = rng.uniform(0, math.tau)
-        colour = rng.choice([(255, 255, 255), LEMON, AQUA, PINK])
+        colour = rng.choice([(255, 255, 255), ROSE, AQUA, VIOLET])
         stars.append((x, y, size, cycles, phase, colour))
     return stars
 
@@ -107,11 +115,11 @@ def draw_stars(img: Image.Image, stars: list[tuple], frame: int) -> None:
 # --------------------------------------------------------------------- sun ---
 
 def draw_sun(img: Image.Image, cx: int, cy: int, r: int, horizon: int) -> None:
-    """A striped sun: lemon at the top, through peach, to pink at the horizon."""
+    """A striped sun: rose at the top, through hot pink, to violet at the horizon."""
     sun = Image.new("RGB", img.size, (0, 0, 0))
     mask = Image.new("L", img.size, 0)
     sd, md = ImageDraw.Draw(sun), ImageDraw.Draw(mask)
-    stops = [(0.0, LEMON), (0.45, PEACH), (1.0, PINK)]
+    stops = [(0.0, ROSE), (0.5, PINK), (1.0, VIOLET)]
     for y in range(cy - r, cy + r + 1):
         sd.line([(cx - r, y), (cx + r, y)], fill=gradient(stops, (y - (cy - r)) / (2 * r)))
     md.ellipse([cx - r, cy - r, cx + r, cy + r], fill=255)
@@ -252,6 +260,34 @@ def draw_grid(w: int, h: int, horizon: int, frame: int) -> Image.Image:
     return Image.alpha_composite(out, layer)
 
 
+# ------------------------------------------------------------------- grade ---
+
+def _linear(c: float) -> float:
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _srgb(c: float) -> float:
+    return c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+
+
+def _grade_colour(r: float, g: float, b: float) -> tuple:
+    lin = [_linear(c) for c in (r, g, b)]
+    lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    if lum <= 1e-6:
+        return r, g, b
+    # Reinhard-style curve through (0, 0) and (1, MAX_LUMINANCE)
+    target = MAX_LUMINANCE * lum * (1 + KNEE) / (lum + KNEE)
+    return tuple(_srgb(min(1.0, c * target / lum)) for c in lin)
+
+
+GRADE = ImageFilter.Color3DLUT.generate(33, _grade_colour)
+
+
+def grade(img: Image.Image) -> Image.Image:
+    """Darken to the shown brightness, keeping hue and saturation."""
+    return img.filter(GRADE)
+
+
 # ------------------------------------------------------------------- frame ---
 
 def horizon_glow(w: int, h: int, horizon: int) -> Image.Image:
@@ -296,7 +332,7 @@ def main() -> None:
         img = Image.alpha_composite(img, glow_line)
         img = Image.alpha_composite(img, palms)
         img = Image.alpha_composite(img, lines)
-        frames.append(img.convert("RGB").resize((W, H), Image.Resampling.LANCZOS))
+        frames.append(grade(img.convert("RGB").resize((W, H), Image.Resampling.LANCZOS)))
         print(f"\rframe {f + 1}/{FRAMES}", end="", flush=True)
     print()
 

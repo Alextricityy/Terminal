@@ -85,6 +85,6 @@
   "background": {
     "animated": "backgrounds/vaporwave.gif",
     "static": "backgrounds/vaporwave.png",
-    "opacity": 0.14
+    "opacity": 1.0
   }
 }

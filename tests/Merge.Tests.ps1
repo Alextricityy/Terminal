@@ -104,7 +104,7 @@ Describe 'Merge-TerminalSettings' {
         It 'puts the theme''s background on the main profile only' {
             $m = Merge -State (New-State vaporwave)
             (Get-Profile $m 'PowerShell').backgroundImage | Should -BeLike '*themes\backgrounds\vaporwave.gif'
-            (Get-Profile $m 'PowerShell').backgroundImageOpacity | Should -Be 0.14
+            (Get-Profile $m 'PowerShell').backgroundImageOpacity | Should -Be (Read-DTJson (Join-Path $Root 'themes\vaporwave.json')).background.opacity
             (Get-Profile $m 'PowerShell (Admin)').Contains('backgroundImage') | Should -BeFalse
         }
         It 'uses the static image, and an explicit opacity' {
