@@ -9,16 +9,47 @@
     "surface": "#2B1B47",
     "overlay": "#9484BC",
     "text": "#EDE7FF",
-    "rosewater": "#FFD9EC",
     "red": "#FF4365",
-    "peach": "#FF8C42",
+    "orange": "#FF8C42",
     "yellow": "#FFC857",
     "green": "#3EE8B5",
-    "teal": "#2EF0FF",
     "sky": "#57E8FF",
     "blue": "#6C8CFF",
-    "lavender": "#B57BFF",
-    "mauve": "#FF2D95"
+    "violet": "#B57BFF",
+    "pink": "#FF2D95"
+  },
+  "palettes": {
+    "template": "{{ if .Env.DEV_TERMINAL_THEME }}{{ .Env.DEV_TERMINAL_THEME }}{{ else }}outrun{{ end }}",
+    "list": {
+      "outrun": {
+        "base": "#12061F",
+        "surface": "#2B1B47",
+        "overlay": "#9484BC",
+        "text": "#EDE7FF",
+        "red": "#FF4365",
+        "orange": "#FF8C42",
+        "yellow": "#FFC857",
+        "green": "#3EE8B5",
+        "sky": "#57E8FF",
+        "blue": "#6C8CFF",
+        "violet": "#B57BFF",
+        "pink": "#FF2D95"
+      },
+      "vaporwave": {
+        "base": "#120C20",
+        "surface": "#3A2C55",
+        "overlay": "#8B7AAE",
+        "text": "#E6DCF7",
+        "red": "#FF5C80",
+        "orange": "#FFBFA3",
+        "yellow": "#FFF0A6",
+        "green": "#8AF5C8",
+        "sky": "#9BE4FF",
+        "blue": "#62D6FF",
+        "violet": "#BF8BFF",
+        "pink": "#FF8AD8"
+      }
+    }
   },
   "blocks": [
     {
@@ -32,7 +63,7 @@
           "leading_diamond": "",
           "trailing_diamond": "",
           "foreground": "p:base",
-          "background": "p:lavender",
+          "background": "p:violet",
           "template": " {{ if .WSL }}WSL at {{ end }}{{ .Icon }} "
         },
         {
@@ -73,7 +104,7 @@
             "{{ if or (.Working.Changed) (.Staging.Changed) }}p:yellow{{ end }}",
             "{{ if and (gt .Ahead 0) (gt .Behind 0) }}p:red{{ end }}",
             "{{ if gt .Ahead 0 }}p:sky{{ end }}",
-            "{{ if gt .Behind 0 }}p:peach{{ end }}"
+            "{{ if gt .Behind 0 }}p:orange{{ end }}"
           ],
           "properties": {
             "branch_max_length": 25,
@@ -95,7 +126,7 @@
         {
           "type": "project",
           "style": "plain",
-          "foreground": "p:lavender",
+          "foreground": "p:violet",
           "template": "{{ if .Version }}{{ .Version }}{{ end }}{{ if .Name }} {{ .Name }}{{ end }} "
         },
         {
@@ -104,7 +135,7 @@
           "powerline_symbol": "",
           "invert_powerline": true,
           "foreground": "p:base",
-          "background": "p:mauve",
+          "background": "p:pink",
           "properties": {
             "fetch_version": true,
             "display_mode": "files",
@@ -195,7 +226,7 @@
         {
           "type": "text",
           "style": "plain",
-          "foreground": "p:lavender",
+          "foreground": "p:violet",
           "foreground_templates": [
             "{{ if gt .Code 0 }}p:red{{ end }}"
           ],
@@ -271,7 +302,7 @@
       "leading_diamond": "",
       "trailing_diamond": "",
       "foreground": "p:base",
-      "background": "p:mauve",
+      "background": "p:pink",
       "tips": [
         "dotnet",
         "nuget"

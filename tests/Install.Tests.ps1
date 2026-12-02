@@ -1,0 +1,98 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+
+# End-to-end tests against a fake %LOCALAPPDATA%, so nothing on the machine
+# running the tests is touched.
+
+BeforeAll {
+    $script:Root = Split-Path -Parent $PSScriptRoot
+    Import-Module (Join-Path $Root 'lib\DevTerminal.psm1') -Force
+}
+
+Describe 'Install-DTProfile' {
+    BeforeEach {
+        $script:dir = Join-Path $TestDrive ([guid]::NewGuid())
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $script:path = Join-Path $dir 'Microsoft.PowerShell_profile.ps1'
+        $script:loader = ". '$(Join-Path $Root 'profile\profile.ps1')'"
+    }
+
+    It 'creates a profile that loads the repo profile' {
+        Install-DTProfile -Path $path 6>$null
+        Get-Content $path -Raw | Should -Match ([regex]::Escape($loader))
+    }
+    It 'keeps an existing profile''s own lines below the loader, and backs it up' {
+        Set-Content $path 'Set-Alias hi Write-Host'
+        Install-DTProfile -Path $path 6>$null
+        $text = Get-Content $path -Raw
+        $text.IndexOf($loader) | Should -BeLessThan $text.IndexOf('Set-Alias hi Write-Host')
+        Get-ChildItem $dir -Filter '*.bak-*' | Should -HaveCount 1
+    }
+    It 'replaces an old copy of the kit profile instead of loading both' {
+        Set-Content $path "<#`n    PowerShell 7 profile  --  Node/TypeScript + .NET/C# development`n#>`nfunction gs { git status }"
+        Install-DTProfile -Path $path 6>$null
+        Get-Content $path -Raw | Should -Not -Match 'function gs'
+    }
+    It 'does nothing the second time' {
+        Install-DTProfile -Path $path 6>$null
+        $before = Get-Content $path -Raw
+        Install-DTProfile -Path $path 6>$null
+        Get-Content $path -Raw | Should -Be $before
+        Get-ChildItem $dir -Filter '*.bak-*' | Should -BeNullOrEmpty
+    }
+    It 'writes nothing with -DryRun' {
+        Install-DTProfile -Path $path -DryRun 6>$null
+        $path | Should -Not -Exist
+    }
+}
+
+Describe 'Set-TerminalTheme' {
+    BeforeAll {
+        $script:realLocalAppData = $env:LOCALAPPDATA
+        $script:realTheme = $env:DEV_TERMINAL_THEME
+        $script:realFzf = $env:FZF_DEFAULT_OPTS
+    }
+    AfterAll {
+        $env:LOCALAPPDATA = $realLocalAppData
+        $env:DEV_TERMINAL_THEME = $realTheme
+        $env:FZF_DEFAULT_OPTS = $realFzf
+    }
+    BeforeEach {
+        $env:LOCALAPPDATA = Join-Path $TestDrive ([guid]::NewGuid())
+        $script:wt = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json'
+        New-Item -ItemType Directory -Path (Split-Path $wt) -Force | Out-Null
+        Copy-Item (Join-Path $PSScriptRoot 'fixtures\user-settings.json') $wt
+        # A full install first, as Install-DevTerminal.ps1 would do.
+        Update-TerminalSettings -State (Get-DTState) -Path $wt -FontFace 'CaskaydiaCove NF' 6>$null
+    }
+
+    It 'switches Terminal, the saved state and this shell to the new theme' {
+        Set-TerminalTheme Vaporwave -Glow On 6>$null
+        $s = Read-DTJson $wt
+        ($s.profiles.list | Where-Object name -eq 'PowerShell').colorScheme | Should -Be 'Vaporwave'
+        ($s.profiles.list | Where-Object name -eq 'PowerShell')['experimental.pixelShaderPath'] | Should -Not -BeNullOrEmpty
+        (Get-DTState).theme | Should -Be 'vaporwave'
+        (Get-DTState).glow | Should -BeTrue
+        $env:DEV_TERMINAL_THEME | Should -Be 'vaporwave'
+        $env:FZF_DEFAULT_OPTS | Should -Match 'bg:#120C20'
+    }
+    It 'changes only what it is asked to' {
+        Set-TerminalTheme Vaporwave -Glow On 6>$null
+        Set-TerminalTheme -Background Static 6>$null
+        (Get-DTState).theme | Should -Be 'vaporwave'
+        (Get-DTState).glow | Should -BeTrue
+        ((Read-DTJson $wt).profiles.list | Where-Object name -eq 'PowerShell').backgroundImage | Should -BeLike '*vaporwave.png'
+    }
+    It 'keeps a single rolling backup' {
+        Set-TerminalTheme Vaporwave 6>$null
+        Set-TerminalTheme Outrun 6>$null
+        Get-ChildItem (Split-Path $wt) -Filter 'settings.json.bak-dev-terminal' | Should -HaveCount 1
+    }
+    It 'rejects an unknown theme without changing anything' {
+        $before = Get-Content $wt -Raw
+        { Set-TerminalTheme Nope 6>$null } | Should -Throw '*Unknown theme*'
+        Get-Content $wt -Raw | Should -Be $before
+    }
+    It 'reports the current settings with no arguments' {
+        (Set-TerminalTheme).Theme | Should -Be 'Outrun'
+    }
+}

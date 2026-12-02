@@ -1,0 +1,90 @@
+{
+  "name": "Outrun",
+  "description": "Hot neon over a synthwave sunset grid.",
+  "terminal": {
+    "main": {
+      "background": "#1A0B2E",
+      "foreground": "#EDE7FF",
+      "cursorColor": "#FF2D95",
+      "selectionBackground": "#4A2A7A",
+      "black": "#2B1B47",
+      "red": "#FF4365",
+      "green": "#3EE8B5",
+      "yellow": "#FFC857",
+      "blue": "#6C8CFF",
+      "purple": "#FF2D95",
+      "cyan": "#2EF0FF",
+      "white": "#D9D2F0",
+      "brightBlack": "#9484BC",
+      "brightRed": "#FF7A97",
+      "brightGreen": "#5BFFD0",
+      "brightYellow": "#FFE36E",
+      "brightBlue": "#9DB4FF",
+      "brightPurple": "#FF72C9",
+      "brightCyan": "#A9F6FF",
+      "brightWhite": "#FFFFFF"
+    },
+    "admin": {
+      "background": "#33061F",
+      "cursorColor": "#FF4365",
+      "selectionBackground": "#6E1D42"
+    },
+    "night": {
+      "background": "#120726",
+      "cursorColor": "#2EF0FF",
+      "selectionBackground": "#3A2260"
+    }
+  },
+  "accents": ["red", "blue", "purple", "brightBlack"],
+  "prompt": {
+    "base": "#12061F",
+    "surface": "#2B1B47",
+    "overlay": "#9484BC",
+    "text": "#EDE7FF",
+    "red": "#FF4365",
+    "orange": "#FF8C42",
+    "yellow": "#FFC857",
+    "green": "#3EE8B5",
+    "sky": "#57E8FF",
+    "blue": "#6C8CFF",
+    "violet": "#B57BFF",
+    "pink": "#FF2D95"
+  },
+  "syntax": {
+    "Command": "#2EF0FF",
+    "Parameter": "#B57BFF",
+    "Operator": "#FF6EC7",
+    "Variable": "#FFC857",
+    "String": "#3EE8B5",
+    "Number": "#FF8C42",
+    "Type": "#9DB4FF",
+    "Comment": "#9484BC",
+    "Keyword": "#FF2D95",
+    "Member": "#EDE7FF",
+    "Error": "#FF4365",
+    "Selection": "#4A2A7A",
+    "InlinePrediction": "#5C4780",
+    "ListPrediction": "#9484BC",
+    "ListPredictionSelected": "#2B1B47"
+  },
+  "fzf": {
+    "bg+": "#2B1B47",
+    "bg": "#12061F",
+    "spinner": "#FF2D95",
+    "hl": "#FF2D95",
+    "fg": "#D9D2F0",
+    "header": "#FF6EC7",
+    "info": "#B57BFF",
+    "pointer": "#2EF0FF",
+    "marker": "#3EE8B5",
+    "fg+": "#EDE7FF",
+    "prompt": "#2EF0FF",
+    "hl+": "#FFC857",
+    "border": "#9484BC"
+  },
+  "background": {
+    "animated": "backgrounds/outrun.gif",
+    "static": "backgrounds/outrun.png",
+    "opacity": 0.2
+  }
+}

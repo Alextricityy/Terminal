@@ -1,0 +1,109 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+
+BeforeDiscovery {
+    $root = Split-Path -Parent $PSScriptRoot
+    $script:ScriptFiles = Get-ChildItem $root -Recurse -File -Include *.ps1, *.psm1, *.psd1 |
+        Where-Object FullName -notmatch '\\(\.git|node_modules)\\' |
+        ForEach-Object { @{ Name = $_.FullName.Substring($root.Length + 1); Path = $_.FullName } }
+    $script:ThemeNames = Get-ChildItem (Join-Path $root 'themes') -Filter *.json | ForEach-Object { @{ Name = $_.BaseName } }
+}
+
+BeforeAll {
+    $script:Root = Split-Path -Parent $PSScriptRoot
+    Import-Module (Join-Path $Root 'lib\DevTerminal.psm1') -Force
+}
+
+Describe 'Scripts' {
+    It '<Name> parses' -TestCases $ScriptFiles {
+        $errors = $null
+        [void][System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$errors)
+        $errors | Should -BeNullOrEmpty
+    }
+
+    It 'pass PSScriptAnalyzer' -Skip:(-not (Get-Module -ListAvailable PSScriptAnalyzer)) {
+        $settings = Join-Path $Root 'PSScriptAnalyzerSettings.psd1'
+        $findings = $ScriptFiles | ForEach-Object { Invoke-ScriptAnalyzer -Path $_.Path -Settings $settings } |
+            ForEach-Object { "$(Split-Path -Leaf $_.ScriptPath):$($_.Line) $($_.RuleName): $($_.Message)" }
+        $findings | Should -BeNullOrEmpty
+    }
+
+    It 'contain no machine-specific user paths' {
+        $hits = Get-ChildItem $Root -Recurse -File -Include *.ps1, *.psm1, *.json, *.md, *.hlsl, *.py, *.yml |
+            Where-Object FullName -notmatch '\\\.git\\' |
+            Select-String -Pattern '[A-Za-z]:\\Users\\(?!you\b|<)[A-Za-z]' |
+            ForEach-Object { "$($_.Filename):$($_.LineNumber)" }
+        $hits | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Profile' {
+    It 'has no shortcut function hidden by a built-in alias' {
+        # Built-in aliases win over functions, so a profile function sharing a
+        # built-in alias name (gc, gp, gl, ni, ...) never runs unless the
+        # profile removes that alias first.
+        $builtin = pwsh -NoLogo -NoProfile -Command 'Get-Alias | ForEach-Object Name'
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $Root 'profile\profile.ps1'), [ref]$null, [ref]$null)
+
+        $functions = $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true).Name
+        $removed = $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.ForEachStatementAst] }, $true) |
+            Where-Object { $_.Body.Extent.Text -match 'Alias:' } |
+            ForEach-Object { $_.Condition.FindAll({ $args[0] -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true).Value }
+
+        $shadowed = $functions | Where-Object { $_ -in $builtin -and $_ -notin $removed }
+        $shadowed | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Theme <Name>' -ForEach $ThemeNames {
+    BeforeAll {
+        $script:t = Read-DTJson (Join-Path $Root "themes\$Name.json")
+        $script:ref = Read-DTJson (Join-Path $Root 'themes\outrun.json')
+        $script:schemeKeys = 'background', 'foreground', 'cursorColor', 'selectionBackground',
+            'black', 'red', 'green', 'yellow', 'blue', 'purple', 'cyan', 'white',
+            'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightPurple', 'brightCyan', 'brightWhite'
+    }
+
+    It 'has a complete main scheme' {
+        foreach ($k in $schemeKeys) { $t.terminal.main.Contains($k) | Should -BeTrue -Because "main needs $k" }
+    }
+    It 'gives admin and night their own background' {
+        $t.terminal.admin.background | Should -Not -BeNullOrEmpty
+        $t.terminal.night.background | Should -Not -BeNullOrEmpty
+    }
+    It 'defines the same prompt, syntax and fzf keys as Outrun' {
+        @($t.prompt.PSBase.Keys | Sort-Object) | Should -Be @($ref.prompt.PSBase.Keys | Sort-Object)
+        @($t.syntax.PSBase.Keys | Sort-Object) | Should -Be @($ref.syntax.PSBase.Keys | Sort-Object)
+        @($t.fzf.PSBase.Keys | Sort-Object) | Should -Be @($ref.fzf.PSBase.Keys | Sort-Object)
+    }
+    It 'uses #RRGGBB colours throughout' {
+        $hex = '^#[0-9A-Fa-f]{6}$'
+        foreach ($section in $t.terminal.main, $t.terminal.admin, $t.terminal.night, $t.prompt, $t.syntax, $t.fzf) {
+            foreach ($v in $section.Values) { $v | Should -Match $hex }
+        }
+    }
+    It 'has its background images' {
+        Join-Path $Root "themes\$($t.background.animated)" | Should -Exist
+        Join-Path $Root "themes\$($t.background.static)" | Should -Exist
+    }
+    It 'only lists real colours as accents' {
+        foreach ($a in $t.accents) { $schemeKeys | Should -Contain $a }
+    }
+}
+
+Describe 'Generated and checked files' {
+    It 'prompt/dev.omp.json palettes match themes/*.json' {
+        { & (Join-Path $Root 'tools\Build-Themes.ps1') -Check 6>$null } | Should -Not -Throw
+    }
+    It 'every theme meets its contrast requirements' -Skip:(-not $IsWindows) {
+        { & (Join-Path $Root 'tools\Test-Contrast.ps1') -All -Strict | Out-Null } | Should -Not -Throw
+    }
+    It 'the glow shader compiles for ps_4_0' -Skip:(-not $IsWindows) {
+        $r = & (Join-Path $Root 'tools\Test-Shader.ps1') (Join-Path $Root 'terminal\glow.hlsl')
+        $r.Messages | Should -BeNullOrEmpty
+        $r.Success | Should -BeTrue
+    }
+    It 'terminal/settings.json only binds keys to actions it defines' {
+        $base = Read-DTJson (Join-Path $Root 'terminal\settings.json')
+        foreach ($k in $base.keybindings) { $base.actions.id | Should -Contain $k.id }
+    }
+}

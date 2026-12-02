@@ -1,17 +1,25 @@
 <#
-    PowerShell 7 profile  --  Node/TypeScript + .NET/C# development
-    Location: $PROFILE.CurrentUserCurrentHost
-              (~\Documents\PowerShell\Microsoft.PowerShell_profile.ps1)
+    dev-terminal PowerShell 7 profile: Node/TypeScript + .NET/C# development.
+
+    Not copied anywhere. Install-DevTerminal.ps1 adds one line to
+    $PROFILE.CurrentUserCurrentHost that dot-sources this file from the repo,
+    so edits here apply to the next shell.
 
     Design goals:
-      * fast startup -- everything optional is guarded and slow things are cached
+      * fast startup: everything optional is guarded and slow things are cached
       * predictive history that actually gets used
       * short, muscle-memory aliases for the git / dotnet / node loops
 
-    Run  Measure-Command { pwsh -NoLogo -Command exit }  to check the cost.
+    Run  Get-ProfileLoadTime  to check the cost.
 #>
 
 $ProfileStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+
+# The repo this file lives in, and the active theme (Outrun, Vaporwave, ...).
+$Global:DevTerminalRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $DevTerminalRoot 'lib\Session.ps1')
+$DevTerminalState = Get-DTState
+$env:DEV_TERMINAL_THEME = $DevTerminalState.theme   # read by the prompt's palette
 
 #region Environment ---------------------------------------------------------
 
@@ -86,11 +94,9 @@ function Reset-ProfileCache {
 #region Prompt: oh-my-posh --------------------------------------------------
 
 if (Get-Command oh-my-posh -ErrorAction SilentlyContinue) {
-    $Theme = Join-Path $HOME '.config\oh-my-posh\dev.omp.json'
-    if (-not (Test-Path $Theme)) {
-        $Theme = "$env:POSH_THEMES_PATH\jandedobbeleer.omp.json"
-    }
-    oh-my-posh init pwsh --config $Theme | Invoke-Expression
+    # The palette is chosen per render from $env:DEV_TERMINAL_THEME, so
+    # switching theme recolours the prompt without re-initialising it.
+    oh-my-posh init pwsh --config (Join-Path $DevTerminalRoot 'prompt\dev.omp.json') | Invoke-Expression
 
     # Transient prompt (collapses finished prompts to a bare "> ") and tooltips
     # (contextual right-hand info when you type "git", "dotnet", "npm", ...) are
@@ -129,24 +135,8 @@ if (Get-Module PSReadLine) {
     # CompletionPredictor turns tab-completion results into predictions too
     Import-Module CompletionPredictor -ErrorAction SilentlyContinue
 
-    # Outrun syntax colours -- matched to the "Outrun" Windows Terminal scheme
-    Set-PSReadLineOption -Colors @{
-        Command                = '#2EF0FF'   # cyan
-        Parameter              = '#B57BFF'   # violet
-        Operator               = '#FF6EC7'   # light magenta
-        Variable               = '#FFC857'   # sunset amber
-        String                 = '#3EE8B5'   # mint
-        Number                 = '#FF8C42'   # orange
-        Type                   = '#9DB4FF'   # periwinkle
-        Comment                = '#9484BC'   # muted violet-grey
-        Keyword                = '#FF2D95'   # hot pink
-        Member                 = '#EDE7FF'   # near-white
-        Error                  = '#FF4365'   # neon red
-        Selection              = '#4A2A7A'
-        InlinePrediction       = '#5C4780'   # dim enough to read past
-        ListPrediction         = '#9484BC'
-        ListPredictionSelected = '#2B1B47'
-    }
+    # Syntax colours come from the active theme (themes\<name>.json "syntax"),
+    # applied with the fzf colours by Set-DTSessionColors below.
 
     # --- key handlers
     Set-PSReadLineKeyHandler -Key 'Tab'             -Function MenuComplete
@@ -200,21 +190,18 @@ if (Get-Module -ListAvailable PSFzf) {
     Set-PsFzfOption -PSReadlineChordProvider 'Ctrl+t' `
                     -PSReadlineChordReverseHistory 'Ctrl+r' `
                     -TabExpansion
-    # Outrun-matched fzf palette
-    $env:FZF_DEFAULT_OPTS = '--height 45% --layout=reverse --border=rounded --info=inline ' +
-        '--color=bg+:#2B1B47,bg:#12061F,spinner:#FF2D95,hl:#FF2D95,fg:#D9D2F0,' +
-        'header:#FF6EC7,info:#B57BFF,pointer:#2EF0FF,marker:#3EE8B5,fg+:#EDE7FF,' +
-        'prompt:#2EF0FF,hl+:#FFC857,border:#9484BC'
     if (Get-Command fd -ErrorAction SilentlyContinue) {
         $env:FZF_DEFAULT_COMMAND = 'fd --type f --hidden --follow --exclude .git --exclude node_modules --exclude bin --exclude obj'
         $env:FZF_CTRL_T_COMMAND  = $env:FZF_DEFAULT_COMMAND
     }
 }
 
-# zoxide: `z partial-name` jumps to the directory you meant
-if (Get-Command zoxide -ErrorAction SilentlyContinue) {
-    Invoke-Expression (& { (zoxide init powershell --cmd z | Out-String) })
-}
+# zoxide: `z partial-name` jumps to the directory you meant. Its init script
+# only changes when zoxide does, so it is cached like the completions below.
+Import-CachedInit -Name 'zoxide' -Command 'zoxide' -Generator { zoxide init powershell --cmd z }
+
+# Theme colours for PSReadLine and fzf (the prompt reads $env:DEV_TERMINAL_THEME).
+Set-DTSessionColors $DevTerminalState.theme
 
 #endregion
 
@@ -285,7 +272,7 @@ else {
 
 # --- viewing
 if (Get-Command bat -ErrorAction SilentlyContinue) {
-    # Closest stock bat theme to the Outrun palette; bat ships this one, so
+    # Closest stock bat theme to both palettes; bat ships this one, so
     # there is nothing extra to install.
     $env:BAT_THEME = 'Dracula'
     function cat  { bat --style=plain --paging=never @args }
@@ -314,7 +301,7 @@ function up {
 }
 
 # Ctrl+f -- fuzzy jump into any recent/child directory
-if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command zoxide -ErrorAction SilentlyContinue)) {
+if ((Get-Module PSReadLine) -and (Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command zoxide -ErrorAction SilentlyContinue)) {
     Set-PSReadLineKeyHandler -Key 'Ctrl+f' -BriefDescription FuzzyCd -ScriptBlock {
         $dir = zoxide query --list | fzf --prompt 'cd > '
         if ($dir) {
@@ -450,10 +437,31 @@ if (Get-Command rg -ErrorAction SilentlyContinue) {
 # --- misc utilities
 function which  { param([string]$Name) (Get-Command $Name -ErrorAction SilentlyContinue).Source }
 function touch  { param([string]$Path) if (Test-Path $Path) { (Get-Item $Path).LastWriteTime = Get-Date } else { New-Item -ItemType File -Path $Path | Out-Null } }
-function prof   { & $env:EDITOR.Split(' ')[0] $PROFILE.CurrentUserCurrentHost }
-function reload { . $PROFILE.CurrentUserCurrentHost; Write-Host 'profile reloaded' -ForegroundColor Green }
-function theme  { & $env:EDITOR.Split(' ')[0] (Join-Path $HOME '.config\oh-my-posh\dev.omp.json') }
-function wtconf { & $env:EDITOR.Split(' ')[0] "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json" }
+function prof     { & $env:EDITOR.Split(' ')[0] (Join-Path $DevTerminalRoot 'profile\profile.ps1') }
+function reload   { . $PROFILE.CurrentUserCurrentHost; Write-Host 'profile reloaded' -ForegroundColor Green }
+function poshconf { & $env:EDITOR.Split(' ')[0] (Join-Path $DevTerminalRoot 'prompt\dev.omp.json') }
+function wtconf   { & $env:EDITOR.Split(' ')[0] (Get-TerminalSettingsPath) }
+
+function theme {
+    <#
+    .SYNOPSIS
+        Switch theme, glow and background: `theme vaporwave`, `theme -Glow On`,
+        `theme outrun -Background Static`. With no arguments, shows the current
+        settings. Loads lib\DevTerminal.psm1 on first use, so it costs nothing
+        at startup.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Position = 0)]
+        [ArgumentCompleter({ param($c, $p, $word) Get-DTThemeName | Where-Object { $_ -like "$word*" } })]
+        [string]$Name,
+        [ValidateSet('On', 'Off')][string]$Glow,
+        [ValidateSet('Animated', 'Static', 'None')][string]$Background,
+        [ValidateRange(0.0, 1.0)][Nullable[double]]$Opacity
+    )
+    Import-Module (Join-Path $DevTerminalRoot 'lib\DevTerminal.psm1') -Global
+    Set-TerminalTheme @PSBoundParameters
+}
 
 function Get-Port {
     <# Show what is listening on a port -- the "port 3000 is in use" fixer. #>
