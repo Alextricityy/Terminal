@@ -280,7 +280,9 @@ if (-not $SkipModules) {
         if (Test-Command pwsh) {
             Write-Warn2 'pwsh 7 found -- re-running the module step there.'
             $self = $PSCommandPath
-            & pwsh -NoLogo -NoProfile -File $self -SkipTools -SkipFont -SkipConfig
+            $fwd = @('-SkipTools', '-SkipFont', '-SkipConfig')
+            if ($WhatIfOnly) { $fwd += '-WhatIfOnly' }   # keep a dry run dry
+            & pwsh -NoLogo -NoProfile -File $self @fwd
             Write-Ok 'module step delegated to pwsh 7'
             $SkipModules = $true
         }

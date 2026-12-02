@@ -181,8 +181,10 @@ if (Get-Module PSReadLine) {
     Set-PSReadLineKeyHandler -Key 'Alt+s' -BriefDescription RunAsAdmin -ScriptBlock {
         $line = $null; $cursor = $null
         [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
+        # Single quotes inside a single-quoted string are escaped by doubling.
+        $quoted = $line.Replace("'", "''")
         [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0, $line.Length,
-            "Start-Process pwsh -Verb RunAs -ArgumentList '-NoExit','-Command','$line'")
+            "Start-Process pwsh -Verb RunAs -ArgumentList '-NoExit','-Command','$quoted'")
     }
 }
 
@@ -260,8 +262,12 @@ if (Get-Module -ListAvailable posh-git) {
 
 #region Aliases and functions -----------------------------------------------
 
-Remove-Item Alias:\ls   -Force -ErrorAction SilentlyContinue
-Remove-Item Alias:\cat  -Force -ErrorAction SilentlyContinue
+# Built-in aliases take precedence over functions, so any shortcut below that
+# reuses a built-in alias name (gc = Get-Content, gp = Get-ItemProperty,
+# gl = Get-Location, ni = New-Item) would never run unless the alias goes.
+foreach ($a in 'ls', 'cat', 'gc', 'gp', 'gl', 'ni') {
+    Remove-Item "Alias:\$a" -Force -ErrorAction SilentlyContinue
+}
 
 # --- listing
 if (Get-Command eza -ErrorAction SilentlyContinue) {
