@@ -85,15 +85,17 @@ shows at full strength everywhere else. The band follows whole lines and bridges
 between words rather than outlining each letter. It's on whenever a background image is:
 `terminal/shadow.hlsl` with the glow off, `terminal/glow.hlsl` with it on.
 
-**The glow** (`theme -Glow On`) adds a soft neon bloom to coloured text, like Vaporwave '95's
+**The glow** (`theme -Glow On`) adds a faint neon halo to coloured text, like Vaporwave '95's
 glow in VS Code:
 
 - Only saturated colours glow. Plain text in the foreground colour stays crisp, because a
-  halo around every character smears it. Neon pink, aqua and mint bloom; near-whites and
+  halo around every character smears it. Neon pink, aqua and mint glow; near-whites and
   greys barely do.
-- The halo starts a pixel or two *away* from glyphs, never on them, so the edges of letters,
-  the holes inside them, icons and the dark text inside prompt segments stay as sharp as they
-  are without the shader. Measured, edges come out slightly crisper than with no shader at all.
+- It's faint on purpose, matched to the VS Code theme by measuring a screenshot: one soft
+  halo that reaches about 5 pixels, with the pixel next to a letter getting about 10% of the
+  letter's colour. It goes around glyphs, never over them, so letters, icons and the dark text
+  inside prompt segments stay as sharp as they are with the glow off (measured: same edge
+  contrast).
 
 Neither animates, so Terminal only redraws when the text changes and there's no idle GPU
 cost. Tune them with the constants at the top of `neon.hlsli` (shadow strength and reach,
