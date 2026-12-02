@@ -52,7 +52,8 @@ cbuffer PixelShaderSettings {
 #define GLOW_STRENGTH  1.15   // overall brightness of the halo
 #define RIM_RADIUS     3.0    // tight halo radius, in DIPs
 #define BLOOM_RADIUS   11.0   // wide halo radius, in DIPs
-#define RIM_WEIGHT     0.55
+#define RIM_WEIGHT     0.35
+#define GLOW_GAP       1.5    // no glow this close to a glyph, in DIPs: keeps edges and counters clean
 #define BLOOM_WEIGHT   0.75
 #define SAT_LOW        0.20   // saturation below this: no glow
 #define SAT_HIGH       0.55   // saturation above this: full glow
@@ -135,6 +136,20 @@ float Ink(float4 c)
     return saturate(max(d.r, max(d.g, d.b)) * 6.0);
 }
 
+// The most ink within radiusPx of uv: the pixel itself and a ring of 8 around it.
+float NearInk(float2 uv, float radiusPx)
+{
+    float ink = Ink(shaderTexture.Sample(samplerState, uv));
+    [unroll]
+    for (int i = 0; i < 8; i++)
+    {
+        float  a = i * 0.785398163;    // 45 degrees
+        float2 o = float2(cos(a), sin(a)) * radiusPx / Resolution;
+        ink = max(ink, Ink(shaderTexture.Sample(samplerState, uv + o)));
+    }
+    return ink;
+}
+
 float4 Neon(float2 tex, const bool glowOn)
 {
     float4 color = shaderTexture.Sample(samplerState, tex);
@@ -157,9 +172,11 @@ float4 Neon(float2 tex, const bool glowOn)
     // the whole neighbourhood glows; fade the glow out there.
     glow *= 1.0 - smoothstep(FILL_LOW, FILL_HIGH, rim.a);
 
-    // Only around glyphs, never on them: a halo laid over a letter or icon
-    // blurs it.
-    glow *= 1.0 - Ink(shaderTexture.Sample(samplerState, tex));
+    // Only around glyphs, never on them or right next to them. At 10-pixel
+    // glyphs, a halo on a stroke's edge pixels or inside a letter's counters
+    // (the holes in A, D, e) blurs the letter. So the glow starts a little
+    // way out, leaving a thin dark gap that keeps every edge's contrast.
+    glow *= 1.0 - NearInk(tex, GLOW_GAP * scale);
 
     // Screen blend. Alpha rises with the glow, so the halo also shows over a
     // background image (the output stays valid premultiplied colour).

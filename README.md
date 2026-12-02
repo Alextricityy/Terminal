@@ -91,8 +91,9 @@ glow in VS Code:
 - Only saturated colours glow. Plain text in the foreground colour stays crisp, because a
   halo around every character smears it. Neon pink, aqua and mint bloom; near-whites and
   greys barely do.
-- The halo only goes *around* glyphs, never over them, so letters, icons and the dark text
-  inside prompt segments stay as sharp as they are without the shader.
+- The halo starts a pixel or two *away* from glyphs, never on them, so the edges of letters,
+  the holes inside them, icons and the dark text inside prompt segments stay as sharp as they
+  are without the shader. Measured, edges come out slightly crisper than with no shader at all.
 
 Neither animates, so Terminal only redraws when the text changes and there's no idle GPU
 cost. Tune them with the constants at the top of `neon.hlsli` (shadow strength and reach,
