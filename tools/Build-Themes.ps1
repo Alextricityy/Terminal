@@ -30,15 +30,16 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..\lib\DevTerminal.psm1') -Force
 
 $ompPath = Join-Path (Get-DTRoot) 'prompt\dev.omp.json'
+$ompText = (Get-Content $ompPath -Raw) -replace "`r`n", "`n"
 $omp = Read-DTJson $ompPath
 
 # Every theme must define the same palette keys, and they must cover every
 # p:<key> the prompt uses.
-$used = [regex]::Matches((Get-Content $ompPath -Raw), '"p:([a-z]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+$used = [regex]::Matches($ompText, '"p:([a-z]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
 
 $list = [ordered]@{}
 foreach ($name in Get-DTThemeName) {
-    $palette = (Read-DTJson (Join-Path (Get-DTRoot) "themes\$name.json")).prompt
+    $palette = (Resolve-DTTheme $name).Data.prompt
     $missing = $used | Where-Object { -not $palette.Contains($_) }
     if ($missing) { throw "themes/$name.json prompt palette is missing: $($missing -join ', ')" }
     $list[$name] = $palette
@@ -61,15 +62,12 @@ foreach ($k in $omp.PSBase.Keys) {
     }
 }
 
-$text = ConvertTo-DTJsonText $new
-$current = (Get-Content $ompPath -Raw) -replace "`r`n", "`n"
-
-if ($text -eq $current) {
+if ((ConvertTo-DTJsonText $new) -eq $ompText) {
     Write-Host 'prompt/dev.omp.json is up to date.' -ForegroundColor Green
     return
 }
 if ($Check) {
     throw 'prompt/dev.omp.json is out of date with themes/*.json. Run ./tools/Build-Themes.ps1 and commit the result.'
 }
-[IO.File]::WriteAllText($ompPath, $text, [Text.UTF8Encoding]::new($false))
+Write-DTJson -Path $ompPath -Data $new
 Write-Host "Updated prompt/dev.omp.json ($($list.Count) palettes)." -ForegroundColor Green

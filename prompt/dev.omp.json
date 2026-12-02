@@ -111,7 +111,6 @@
             "fetch_status": true,
             "fetch_upstream_icon": true,
             "fetch_stash_count": true,
-            "fetch_worktree_count": true,
             "cache_duration": "none",
             "branch_icon": " "
           },

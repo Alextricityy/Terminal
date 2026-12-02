@@ -34,7 +34,7 @@ param(
     [Parameter(Position = 0)][string]$Name,
     [ValidateSet('On', 'Off')][string]$Glow,
     [ValidateSet('Animated', 'Static', 'None')][string]$Background,
-    [ValidateRange(0.0, 1.0)][double]$Opacity = -1
+    [ValidateRange(0.0, 1.0)][Nullable[double]]$Opacity
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,8 +50,4 @@ if ($PSVersionTable.PSVersion -lt [version]'7.4') {
 }
 
 Import-Module (Join-Path $PSScriptRoot 'lib\DevTerminal.psm1') -Force
-
-$p = @{}
-foreach ($k in 'Name', 'Glow', 'Background') { if ($PSBoundParameters.ContainsKey($k)) { $p[$k] = $PSBoundParameters[$k] } }
-if ($Opacity -ge 0) { $p.Opacity = $Opacity }
-Set-TerminalTheme @p
+Set-TerminalTheme @PSBoundParameters

@@ -85,6 +85,9 @@ Describe 'Theme <Name>' -ForEach $ThemeNames {
         @($t.syntax.PSBase.Keys | Sort-Object) | Should -Be @($ref.syntax.PSBase.Keys | Sort-Object)
         @($t.fzf.PSBase.Keys | Sort-Object) | Should -Be @($ref.fzf.PSBase.Keys | Sort-Object)
     }
+    It 'names a bat theme' {
+        $t.bat | Should -Not -BeNullOrEmpty
+    }
     It 'uses #RRGGBB colours throughout' {
         $hex = '^#[0-9A-Fa-f]{6}$'
         foreach ($section in $t.terminal.main, $t.terminal.admin, $t.terminal.night, $t.prompt, $t.syntax, $t.fzf) {

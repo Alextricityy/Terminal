@@ -23,11 +23,11 @@ Don't run the installer or `Set-TerminalTheme` without `-WhatIfOnly` just to tes
 
 ## Architecture
 
-- **`themes/<name>.json` is the single source of every colour**: Terminal schemes (`main`, plus `admin`/`night` overrides), the oh-my-posh `prompt` palette, PSReadLine `syntax`, `fzf`, `background` and `accents`. Consumers:
+- **`themes/<name>.json` is the single source of every colour**: Terminal schemes (`main`, plus `admin`/`night` overrides), the oh-my-posh `prompt` palette, PSReadLine `syntax`, `fzf`, the `bat` theme name, `background` and `accents`. Consumers:
   - `Merge-TerminalSettings` reads it to write the schemes `<Name>`, `<Name> Admin` and `<Name> Night`.
-  - `lib/Session.ps1` (`Set-DTSessionColors`) reads it at shell start for PSReadLine and fzf.
+  - `lib/Session.ps1` (`Set-DTSessionColors`) reads it at shell start for PSReadLine, fzf and bat.
   - `prompt/dev.omp.json` can't import files, so `tools/Build-Themes.ps1` generates its `palettes.list`. oh-my-posh picks the palette per render from `$env:DEV_TERMINAL_THEME`, so switching needs no re-init. A test fails if the generated palettes drift.
-- **`lib/DevTerminal.psm1`** holds all shared logic. `Merge-TerminalSettings` is a pure function (settings, base, state, context → new settings), and all machine probing (VS via vswhere, `~/source`, the installed font name) happens in `New-DTMergeContext` / `Update-TerminalSettings`. Keep it that way so the merge stays unit-testable.
+- **`lib/DevTerminal.psm1`** holds all shared logic. `Merge-TerminalSettings` is a pure function (settings, base, state, context → new settings), and all I/O (loading `themes/*.json` into `Context.Themes`, VS via vswhere, `~/source`, the installed font name) happens in `New-DTMergeContext` / `Update-TerminalSettings`. Keep it that way so the merge stays unit-testable.
 - **Placeholders in `terminal/settings.json`** (`@main`/`@admin`/`@night`, `@background`, `@devdir`, `@vsdevshell`, `@vs`/`@wsl`) are resolved by the merge. A profile's *role* comes from its `@`-scheme in the base file, not from the user's file.
 - **Merge rules:** kit profiles are upserted by GUID, schemes by name, and actions by id (with `User.DevTerminal.*` ids). A user keybinding is dropped only when its *key chord* collides with a kit binding (`ConvertTo-DTKeyChord` normalises `ctrl+=`→`ctrl+plus`, `,`→`comma`, …). Leftover actions whose command equals a kit action are folded into it. Generated WSL profiles (`source` `Windows.Terminal.Wsl`/`Microsoft.WSL`) get the night scheme unless the user chose another. `-ThemeOnly` (used by theme switching) only touches schemes and colorScheme/background/shader fields, so a switch never reverts changes the user made in Terminal's UI. The merge must stay idempotent (tested).
 - **State**: `%LOCALAPPDATA%\dev-terminal\state.json` (`theme`, `glow`, `background`, `opacity`). `Get-DTState` supplies defaults.

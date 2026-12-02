@@ -22,6 +22,7 @@ Output size and timing match the Outrun background: 960x540, 40 frames of
 
 from __future__ import annotations
 
+import functools
 import math
 import random
 from pathlib import Path
@@ -124,9 +125,8 @@ def draw_sun(img: Image.Image, cx: int, cy: int, r: int, horizon: int) -> None:
     sun = Image.new("RGB", img.size, (0, 0, 0))
     mask = Image.new("L", img.size, 0)
     sd, md = ImageDraw.Draw(sun), ImageDraw.Draw(mask)
-    stops = SUN
     for y in range(cy - r, cy + r + 1):
-        sd.line([(cx - r, y), (cx + r, y)], fill=gradient(stops, (y - (cy - r)) / (2 * r)))
+        sd.line([(cx - r, y), (cx + r, y)], fill=gradient(SUN, (y - (cy - r)) / (2 * r)))
     md.ellipse([cx - r, cy - r, cx + r, cy + r], fill=255)
 
     # Slits in the lower half, getting thicker towards the horizon.
@@ -161,8 +161,8 @@ def bezier(p0, p1, p2, steps: int = 24):
         )
 
 
-def tapered(points: list[tuple], w0: float, w1: float) -> list[tuple]:
-    """Outline polygon of a stroke along points, w0 wide at the start, w1 at the end."""
+def outline(points: list[tuple], width_at) -> list[tuple]:
+    """Outline polygon of a stroke along points; width_at(t) is its width at t, 0 (start) to 1 (end)."""
     left, right = [], []
     n = len(points)
     for i, (x, y) in enumerate(points):
@@ -171,28 +171,20 @@ def tapered(points: list[tuple], w0: float, w1: float) -> list[tuple]:
         dx, dy = x2 - x1, y2 - y1
         length = math.hypot(dx, dy) or 1
         nx, ny = -dy / length, dx / length
-        half = lerp(w0, w1, i / (n - 1)) / 2
+        half = width_at(i / (n - 1)) / 2
         left.append((x + nx * half, y + ny * half))
         right.append((x - nx * half, y - ny * half))
     return left + right[::-1]
+
+
+def tapered(points: list[tuple], w0: float, w1: float) -> list[tuple]:
+    """A stroke w0 wide at the start, w1 at the end."""
+    return outline(points, lambda t: lerp(w0, w1, t))
 
 
 def leaf(points: list[tuple], width: float) -> list[tuple]:
-    """A frond: thin at the stem, widest a third of the way out, pointed at the tip."""
-    left, right = [], []
-    n = len(points)
-    for i, (x, y) in enumerate(points):
-        x2, y2 = points[min(i + 1, n - 1)]
-        x1, y1 = points[max(i - 1, 0)]
-        dx, dy = x2 - x1, y2 - y1
-        length = math.hypot(dx, dy) or 1
-        nx, ny = -dy / length, dx / length
-        t = i / (n - 1)
-        # widest about a third of the way out, tapering to a point at the tip
-        half = width * math.sin(math.pi * t ** 0.7) / 2
-        left.append((x + nx * half, y + ny * half))
-        right.append((x - nx * half, y - ny * half))
-    return left + right[::-1]
+    """A frond: thin at the stem, widest about a third of the way out, pointed at the tip."""
+    return outline(points, lambda t: width * math.sin(math.pi * t ** 0.7))
 
 
 def draw_palm(d: ImageDraw.ImageDraw, base: tuple, height: float, lean: float, scale: float) -> None:
@@ -203,7 +195,7 @@ def draw_palm(d: ImageDraw.ImageDraw, base: tuple, height: float, lean: float, s
     d.polygon(tapered(trunk, 26 * scale, 12 * scale), fill=SILHOUETTE)
 
     # trunk rings
-    for i, (x, y) in enumerate(trunk[2:-2:2]):
+    for x, y in trunk[2:-2:2]:
         d.line([(x - 9 * scale, y), (x + 9 * scale, y + 3 * scale)], fill=(0x1C, 0x12, 0x30), width=max(1, int(2 * scale)))
 
     # fronds: angle (degrees, 0 = right), length, droop
@@ -220,6 +212,18 @@ def draw_palm(d: ImageDraw.ImageDraw, base: tuple, height: float, lean: float, s
 
 
 # -------------------------------------------------------------------- grid ---
+
+@functools.cache
+def haze_mask(w: int, h: int, horizon: int) -> Image.Image:
+    """Alpha that fades the grid towards the horizon. The same every frame, so built once."""
+    haze = Image.new("L", (w, h), 255)
+    hd = ImageDraw.Draw(haze)
+    depth = h - horizon
+    for y in range(horizon, h):
+        t = min(1.0, (y - horizon) / (depth * 0.45))
+        hd.line([(0, y), (w, y)], fill=round(255 * (0.35 + 0.65 * t)))
+    return haze
+
 
 def draw_grid(w: int, h: int, horizon: int, frame: int) -> Image.Image:
     """The floor grid on a transparent layer, with glow."""
@@ -251,12 +255,7 @@ def draw_grid(w: int, h: int, horizon: int, frame: int) -> Image.Image:
         d.line([(cx + i * 3 * SS, horizon), (x_bottom, h)], fill=AQUA + (200,), width=line_w)
 
     # Fade everything towards the horizon haze.
-    haze = Image.new("L", (w, h), 255)
-    hd = ImageDraw.Draw(haze)
-    for y in range(horizon, h):
-        t = min(1.0, (y - horizon) / (depth * 0.45))
-        hd.line([(0, y), (w, y)], fill=round(255 * (0.35 + 0.65 * t)))
-    layer.putalpha(ImageChops.multiply(layer.getchannel("A"), haze))
+    layer.putalpha(ImageChops.multiply(layer.getchannel("A"), haze_mask(w, h, horizon)))
 
     glow = layer.filter(ImageFilter.GaussianBlur(5 * SS))
     out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -284,11 +283,12 @@ def _grade_colour(r: float, g: float, b: float) -> tuple:
     lum = _luminance(lin)
     if lum <= 1e-6:
         return r, g, b
-    sun = max(_luminance([_linear(c / 255) for c in colour]) for _, colour in SUN)
-    target = MAX_LUMINANCE * min(1.0, lum / sun) ** GAMMA
+    target = MAX_LUMINANCE * min(1.0, lum / SUN_LUMINANCE) ** GAMMA
     return tuple(_srgb(min(1.0, c * target / lum)) for c in lin)
 
 
+# The brightest sun colour, linear. Constant, so not worked out per LUT entry.
+SUN_LUMINANCE = max(_luminance([_linear(c / 255) for c in colour]) for _, colour in SUN)
 GRADE = ImageFilter.Color3DLUT.generate(33, _grade_colour)
 
 
