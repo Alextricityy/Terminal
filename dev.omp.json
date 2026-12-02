@@ -1,0 +1,285 @@
+{
+  "$schema": "https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/main/themes/schema.json",
+  "version": 3,
+  "final_space": true,
+  "console_title_template": "{{ if .Root }}[admin] {{ end }}{{ .Folder }}",
+  "shell_integration": true,
+  "palette": {
+    "base": "#12061F",
+    "surface": "#2B1B47",
+    "overlay": "#9484BC",
+    "text": "#EDE7FF",
+    "rosewater": "#FFD9EC",
+    "red": "#FF4365",
+    "peach": "#FF8C42",
+    "yellow": "#FFC857",
+    "green": "#3EE8B5",
+    "teal": "#2EF0FF",
+    "sky": "#57E8FF",
+    "blue": "#6C8CFF",
+    "lavender": "#B57BFF",
+    "mauve": "#FF2D95"
+  },
+  "blocks": [
+    {
+      "type": "prompt",
+      "alignment": "left",
+      "newline": true,
+      "segments": [
+        {
+          "type": "os",
+          "style": "diamond",
+          "leading_diamond": "",
+          "trailing_diamond": "",
+          "foreground": "p:base",
+          "background": "p:lavender",
+          "template": " {{ if .WSL }}WSL at {{ end }}{{ .Icon }} "
+        },
+        {
+          "type": "root",
+          "style": "powerline",
+          "powerline_symbol": "",
+          "foreground": "p:base",
+          "background": "p:red",
+          "template": "  admin "
+        },
+        {
+          "type": "path",
+          "style": "powerline",
+          "powerline_symbol": "",
+          "foreground": "p:base",
+          "background": "p:blue",
+          "properties": {
+            "style": "agnoster_short",
+            "max_depth": 3,
+            "folder_icon": "",
+            "home_icon": "",
+            "folder_separator_icon": "  ",
+            "mapped_locations": {
+              "~/source": " src",
+              "~/source/repos": " repos",
+              "~/Downloads": " dl"
+            }
+          },
+          "template": " {{ .Path }} "
+        },
+        {
+          "type": "git",
+          "style": "powerline",
+          "powerline_symbol": "",
+          "foreground": "p:base",
+          "background": "p:green",
+          "background_templates": [
+            "{{ if or (.Working.Changed) (.Staging.Changed) }}p:yellow{{ end }}",
+            "{{ if and (gt .Ahead 0) (gt .Behind 0) }}p:red{{ end }}",
+            "{{ if gt .Ahead 0 }}p:sky{{ end }}",
+            "{{ if gt .Behind 0 }}p:peach{{ end }}"
+          ],
+          "properties": {
+            "branch_max_length": 25,
+            "fetch_status": true,
+            "fetch_upstream_icon": true,
+            "fetch_stash_count": true,
+            "fetch_worktree_count": true,
+            "cache_duration": "none"
+          },
+          "template": " {{ .UpstreamIcon }}{{ .HEAD }}{{ if .BranchStatus }} {{ .BranchStatus }}{{ end }}{{ if .Working.Changed }}  {{ .Working.String }}{{ end }}{{ if and (.Working.Changed) (.Staging.Changed) }} |{{ end }}{{ if .Staging.Changed }}  {{ .Staging.String }}{{ end }}{{ if gt .StashCount 0 }}  {{ .StashCount }}{{ end }} "
+        }
+      ]
+    },
+    {
+      "type": "prompt",
+      "alignment": "right",
+      "overflow": "hide",
+      "segments": [
+        {
+          "type": "project",
+          "style": "plain",
+          "foreground": "p:lavender",
+          "template": "{{ if .Version }}{{ .Version }}{{ end }}{{ if .Name }} {{ .Name }}{{ end }} "
+        },
+        {
+          "type": "dotnet",
+          "style": "powerline",
+          "powerline_symbol": "",
+          "invert_powerline": true,
+          "foreground": "p:base",
+          "background": "p:mauve",
+          "properties": {
+            "fetch_version": true,
+            "display_mode": "files",
+            "home_enabled": false
+          },
+          "template": "  {{ .Full }} "
+        },
+        {
+          "type": "node",
+          "style": "powerline",
+          "powerline_symbol": "",
+          "invert_powerline": true,
+          "foreground": "p:base",
+          "background": "p:green",
+          "properties": {
+            "fetch_version": true,
+            "fetch_package_manager": true,
+            "display_mode": "files",
+            "home_enabled": false,
+            "npm_icon": "  ",
+            "yarn_icon": "  ",
+            "pnpm_icon": "  "
+          },
+          "template": "  {{ .Full }}{{ if .PackageManagerIcon }}{{ .PackageManagerIcon }}{{ end }} "
+        },
+        {
+          "type": "az",
+          "style": "powerline",
+          "powerline_symbol": "",
+          "invert_powerline": true,
+          "foreground": "p:base",
+          "background": "p:sky",
+          "properties": {
+            "display_mode": "environment",
+            "source": "cli"
+          },
+          "template": "  {{ .Name }} "
+        },
+        {
+          "type": "executiontime",
+          "style": "powerline",
+          "powerline_symbol": "",
+          "invert_powerline": true,
+          "foreground": "p:base",
+          "background": "p:yellow",
+          "properties": {
+            "threshold": 1000,
+            "style": "round",
+            "always_enabled": false
+          },
+          "template": " 󱑌 {{ .FormattedMs }} "
+        },
+        {
+          "type": "status",
+          "style": "powerline",
+          "powerline_symbol": "",
+          "invert_powerline": true,
+          "foreground": "p:base",
+          "background": "p:green",
+          "background_templates": [
+            "{{ if gt .Code 0 }}p:red{{ end }}"
+          ],
+          "properties": {
+            "always_enabled": true
+          },
+          "template": " {{ if gt .Code 0 }} {{ .Code }}{{ else }}{{ end }} "
+        },
+        {
+          "type": "time",
+          "style": "diamond",
+          "leading_diamond": "",
+          "trailing_diamond": "",
+          "invert_powerline": true,
+          "foreground": "p:text",
+          "background": "p:surface",
+          "properties": {
+            "time_format": "15:04:05"
+          },
+          "template": "  {{ .CurrentDate | date .Format }} "
+        }
+      ]
+    },
+    {
+      "type": "prompt",
+      "alignment": "left",
+      "newline": true,
+      "segments": [
+        {
+          "type": "text",
+          "style": "plain",
+          "foreground": "p:lavender",
+          "foreground_templates": [
+            "{{ if gt .Code 0 }}p:red{{ end }}"
+          ],
+          "template": "❯"
+        }
+      ]
+    }
+  ],
+  "transient_prompt": {
+    "background": "transparent",
+    "foreground": "p:overlay",
+    "foreground_templates": [
+      "{{ if gt .Code 0 }}p:red{{ end }}"
+    ],
+    "template": "❯ "
+  },
+  "secondary_prompt": {
+    "background": "transparent",
+    "foreground": "p:overlay",
+    "template": "❯❯ "
+  },
+  "tooltips": [
+    {
+      "type": "git",
+      "style": "diamond",
+      "leading_diamond": "",
+      "trailing_diamond": "",
+      "foreground": "p:base",
+      "background": "p:green",
+      "tips": [
+        "git",
+        "g"
+      ],
+      "properties": {
+        "fetch_status": true,
+        "fetch_upstream_icon": true
+      },
+      "template": " {{ .UpstreamIcon }}{{ .HEAD }}{{ if .BranchStatus }} {{ .BranchStatus }}{{ end }} "
+    },
+    {
+      "type": "az",
+      "style": "diamond",
+      "leading_diamond": "",
+      "trailing_diamond": "",
+      "foreground": "p:base",
+      "background": "p:sky",
+      "tips": [
+        "az"
+      ],
+      "template": "  {{ .Name }} "
+    },
+    {
+      "type": "node",
+      "style": "diamond",
+      "leading_diamond": "",
+      "trailing_diamond": "",
+      "foreground": "p:base",
+      "background": "p:green",
+      "tips": [
+        "node",
+        "npm",
+        "pnpm",
+        "npx"
+      ],
+      "properties": {
+        "fetch_version": true
+      },
+      "template": "  {{ .Full }} "
+    },
+    {
+      "type": "dotnet",
+      "style": "diamond",
+      "leading_diamond": "",
+      "trailing_diamond": "",
+      "foreground": "p:base",
+      "background": "p:mauve",
+      "tips": [
+        "dotnet",
+        "nuget"
+      ],
+      "properties": {
+        "fetch_version": true
+      },
+      "template": "  {{ .Full }} "
+    }
+  ]
+}
