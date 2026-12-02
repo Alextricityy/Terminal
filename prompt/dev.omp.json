@@ -59,9 +59,9 @@
       "segments": [
         {
           "type": "os",
-          "style": "diamond",
-          "leading_diamond": "",
-          "trailing_diamond": "",
+          "style": "powerline",
+          "leading_powerline_symbol": "",
+          "powerline_symbol": "",
           "foreground": "p:base",
           "background": "p:violet",
           "template": " {{ if .WSL }}WSL at {{ end }}{{ .Icon }} "
@@ -112,7 +112,8 @@
             "fetch_upstream_icon": true,
             "fetch_stash_count": true,
             "fetch_worktree_count": true,
-            "cache_duration": "none"
+            "cache_duration": "none",
+            "branch_icon": " "
           },
           "template": " {{ .UpstreamIcon }}{{ .HEAD }}{{ if .BranchStatus }} {{ .BranchStatus }}{{ end }}{{ if .Working.Changed }}  {{ .Working.String }}{{ end }}{{ if and (.Working.Changed) (.Staging.Changed) }} |{{ end }}{{ if .Staging.Changed }}  {{ .Staging.String }}{{ end }}{{ if gt .StashCount 0 }}  {{ .StashCount }}{{ end }} "
         }
@@ -205,9 +206,8 @@
         },
         {
           "type": "time",
-          "style": "diamond",
-          "leading_diamond": "",
-          "trailing_diamond": "",
+          "style": "powerline",
+          "powerline_symbol": "",
           "invert_powerline": true,
           "foreground": "p:text",
           "background": "p:surface",
@@ -215,6 +215,15 @@
             "time_format": "15:04:05"
           },
           "template": "  {{ .CurrentDate | date .Format }} "
+        },
+        {
+          "type": "text",
+          "style": "powerline",
+          "powerline_symbol": "",
+          "invert_powerline": true,
+          "foreground": "p:surface",
+          "background": "transparent",
+          "template": ""
         }
       ]
     },
@@ -262,7 +271,8 @@
       ],
       "properties": {
         "fetch_status": true,
-        "fetch_upstream_icon": true
+        "fetch_upstream_icon": true,
+        "branch_icon": " "
       },
       "template": " {{ .UpstreamIcon }}{{ .HEAD }}{{ if .BranchStatus }} {{ .BranchStatus }}{{ end }} "
     },
