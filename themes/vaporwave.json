@@ -82,6 +82,7 @@
     "hl+": "#FFF0A6",
     "border": "#8B7AAE"
   },
+  "bat": "Dracula",
   "background": {
     "animated": "backgrounds/vaporwave.gif",
     "static": "backgrounds/vaporwave.png",

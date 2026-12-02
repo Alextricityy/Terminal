@@ -79,11 +79,12 @@ float2 VogelTap(int i, const int n, out float weight)
 // fades out smoothly instead of showing the sampling pattern: 0 to 1.
 float TextCoverage(float2 uv, float2 reachPx)
 {
-    float sum = 0.0, total = 0.0, w;
+    float2 reachUV = reachPx / Resolution;    // once, not per tap
+    float  sum = 0.0, total = 0.0, w;
     [unroll]
     for (int i = 0; i < SHADOW_TAPS; i++)
     {
-        float2 o = VogelTap(i, SHADOW_TAPS, w) * reachPx / Resolution;
+        float2 o = VogelTap(i, SHADOW_TAPS, w) * reachUV;
         sum   += shaderTexture.Sample(samplerState, uv + o).a * w;
         total += w;
     }
@@ -110,12 +111,13 @@ float4 GlowSource(float4 c)
 // the share of the neighbourhood that glows.
 float4 Halo(float2 uv, float radiusPx, const int taps)
 {
+    float2 radiusUV = radiusPx / Resolution;  // once, not per tap
     float4 sum = 0.0;
     float  total = 0.0, w;
     [unroll]
     for (int i = 0; i < taps; i++)
     {
-        float2 o = VogelTap(i, taps, w) * radiusPx / Resolution;
+        float2 o = VogelTap(i, taps, w) * radiusUV;
         sum   += GlowSource(shaderTexture.Sample(samplerState, uv + o)) * w;
         total += w;
     }
@@ -136,12 +138,13 @@ float Ink(float4 c)
 // The most ink within radiusPx of uv: the pixel itself and a ring of 8 around it.
 float NearInk(float2 uv, float radiusPx)
 {
-    float ink = Ink(shaderTexture.Sample(samplerState, uv));
+    float2 radiusUV = radiusPx / Resolution;
+    float  ink = Ink(shaderTexture.Sample(samplerState, uv));
     [unroll]
     for (int i = 0; i < 8; i++)
     {
         float  a = i * 0.785398163;    // 45 degrees
-        float2 o = float2(cos(a), sin(a)) * radiusPx / Resolution;
+        float2 o = float2(cos(a), sin(a)) * radiusUV;
         ink = max(ink, Ink(shaderTexture.Sample(samplerState, uv + o)));
     }
     return ink;

@@ -21,6 +21,7 @@ function Write-DTOk   { param([string]$Message) Write-Host "  [ok]   $Message" -
 function Write-DTSkip { param([string]$Message) Write-Host "  [skip] $Message" -ForegroundColor DarkGray }
 function Write-DTInfo { param([string]$Message) Write-Host "  $Message" -ForegroundColor DarkGray }
 function Write-DTWarn { param([string]$Message) Write-Host "  [warn] $Message" -ForegroundColor Yellow }
+function Write-DTWould { param([string]$Message) Write-Host "  would $Message" -ForegroundColor DarkYellow }   # dry runs
 function Write-DTFail {
     param([string]$Message)
     Write-Host "  [fail] $Message" -ForegroundColor Red
@@ -87,9 +88,7 @@ function Resolve-DTTheme {
         what differs from main.
     #>
     param([Parameter(Mandatory)][string]$Name)
-    $path = Join-Path (Get-DTRoot) "themes\$($Name.ToLowerInvariant()).json"
-    if (-not (Test-Path $path)) { throw "Unknown theme '$Name'. Available: $((Get-DTThemeName) -join ', ')" }
-    $data = Read-DTJson $path
+    $data = Read-DTJson (Get-DTThemePath $Name)
 
     $names   = [ordered]@{ main = $data.name; admin = "$($data.name) Admin"; night = "$($data.name) Night" }
     $schemes = [ordered]@{}
@@ -101,12 +100,55 @@ function Resolve-DTTheme {
     }
 
     [pscustomobject]@{
-        Id          = $Name.ToLowerInvariant()
         Name        = $data.name
         SchemeNames = $names
         Schemes     = $schemes
         Data        = $data
     }
+}
+
+function Resolve-DTThemeSet {
+    <# Every theme in themes\, resolved: an ordered map of theme id -> Resolve-DTTheme result. #>
+    $set = [ordered]@{}
+    foreach ($id in Get-DTThemeName) { $set[$id] = Resolve-DTTheme $id }
+    $set
+}
+
+#endregion
+
+#region State ----------------------------------------------------------------
+
+function Save-DTState {
+    param([Parameter(Mandatory)]$State)
+    $path = Get-DTStatePath
+    $dir = Split-Path -Parent $path
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    Write-DTJson -Path $path -Data $State
+}
+
+function Set-DTStateChoice {
+    <#
+        Applies the user's choices (theme name, glow On/Off, background mode,
+        opacity) to a state object. Only the parameters passed change anything.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]$State,
+        [string]$Name,
+        [string]$Glow,
+        [string]$Background,
+        [Nullable[double]]$Opacity
+    )
+    if ($Name)       { $State.theme = Resolve-DTThemeId $Name }
+    if ($Glow)       { $State.glow = $Glow -eq 'On' }
+    if ($Background) { $State.background = $Background.ToLowerInvariant() }
+    if ($PSBoundParameters.ContainsKey('Opacity')) { $State.opacity = $Opacity }
+}
+
+function Format-DTState {
+    <# One line describing the state: "Outrun, glow off, background animated". #>
+    param([Parameter(Mandatory)]$State, [string]$ThemeName = $State.theme)
+    '{0}, glow {1}, background {2}' -f $ThemeName, $(if ($State.glow) { 'on' } else { 'off' }), $State.background
 }
 
 #endregion
@@ -164,20 +206,21 @@ function Get-DTVsInstall {
     if (-not $vs) { return $null }
     $dll = Join-Path $vs.installationPath 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll'
     if (-not (Test-Path $dll)) { return $null }
-    [pscustomobject]@{ InstanceId = $vs.instanceId; DevShellDll = $dll; Name = $vs.displayName }
+    [pscustomobject]@{ InstanceId = $vs.instanceId; DevShellDll = $dll }
 }
 
 function New-DTMergeContext {
     <#
-        Everything the merge needs to know about this machine, gathered in one
-        place so Merge-TerminalSettings itself stays a pure function (and can
-        be tested with a fake context).
+        Everything the merge needs to know about this machine and the repo
+        (including the themes), gathered in one place so Merge-TerminalSettings
+        itself stays a pure function (and can be tested with a fake context).
     #>
     param([string]$FontFace)
     $root   = Get-DTRoot
     $devDir = Join-Path $HOME 'source'
     @{
         Root       = $root
+        Themes     = Resolve-DTThemeSet
         ShaderPath = Join-Path $root 'terminal\glow.hlsl'
         ShadowPath = Join-Path $root 'terminal\shadow.hlsl'
         DevDir     = if (Test-Path $devDir) { '%USERPROFILE%\source' } else { '%USERPROFILE%' }
@@ -211,8 +254,10 @@ function Set-DTThemeFields {
     $Entry['colorScheme'] = $Theme.SchemeNames[$Role]
 
     $bg = $Theme.Data.background
-    $file = if (-not $HasBackground) { $null }
-            else { switch ($State.background) { 'static' { $bg.static } 'none' { $null } default { $bg.animated } } }
+    $file = $null
+    if ($HasBackground) {
+        $file = switch ($State.background) { 'static' { $bg.static } 'none' { $null } default { $bg.animated } }
+    }
 
     if ($State.glow) { $Entry[$script:ShaderKey] = $Context.ShaderPath }
     elseif ($file)   { $Entry[$script:ShaderKey] = $Context.ShadowPath }
@@ -253,7 +298,8 @@ function Merge-TerminalSettings {
         colorScheme / background / glow on the kit's profiles). Theme switching
         uses it so a switch never undoes settings changed in Terminal's UI.
 
-        Pure: reads only its parameters, so it can be unit-tested.
+        Pure: reads only its parameters (the themes come in
+        $Context.Themes), so it can be unit-tested.
     #>
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$Settings,
@@ -264,8 +310,9 @@ function Merge-TerminalSettings {
     )
 
     $out    = Copy-DTValue $Settings
-    $theme  = Resolve-DTTheme $State.theme
-    $themes = @(Get-DTThemeName | ForEach-Object { Resolve-DTTheme $_ })
+    $themes = @($Context.Themes.Values)
+    $theme  = $Context.Themes["$($State.theme)".ToLowerInvariant()]
+    if (-not $theme) { throw "Unknown theme '$($State.theme)'. Available: $(@($Context.Themes.Keys) -join ', ')" }
     $ours   = @($themes | ForEach-Object { $_.SchemeNames.Values })
 
     # --- globals
@@ -301,8 +348,7 @@ function Merge-TerminalSettings {
     }
 
     # --- the kit's own profiles
-    $vsName  = $null
-    $vsShown = $false
+    $vsName = $null
     foreach ($b in $Base.profiles.list) {
         $existing = $list | Where-Object { $_ -is [System.Collections.IDictionary] -and "$($_['guid'])" -eq $b.guid } | Select-Object -First 1
         if ($ThemeOnly -and -not $existing) { continue }
@@ -321,6 +367,7 @@ function Merge-TerminalSettings {
 
             if ($b['startingDirectory'] -eq '@devdir') { $existing['startingDirectory'] = $Context.DevDir }
             if ($b['commandline'] -eq '@vsdevshell') {
+                $vsName = $existing['name']
                 if ($Context.VsInstall) {
                     $existing['commandline'] = Resolve-DTVsCommandline $Context.VsInstall
                     $existing['hidden'] = $false
@@ -330,11 +377,6 @@ function Merge-TerminalSettings {
                     $existing['hidden'] = $true
                 }
             }
-        }
-
-        if ($b['commandline'] -eq '@vsdevshell') {
-            $vsName  = $existing['name']
-            $vsShown = -not $existing['hidden']
         }
 
         if ($role) {
@@ -365,7 +407,7 @@ function Merge-TerminalSettings {
     if ($ThemeOnly) { return $out }
 
     # --- actions and keybindings
-    $placeholders = @{ '@vs' = $(if ($vsShown) { $vsName }); '@wsl' = $wslName }
+    $placeholders = @{ '@vs' = $(if ($Context.VsInstall) { $vsName }); '@wsl' = $wslName }
     $actions = [System.Collections.Generic.List[object]]::new()
     $dropped = @()
     foreach ($a in $Base.actions) {
@@ -446,10 +488,11 @@ function Update-TerminalSettings {
     $merged = Merge-TerminalSettings -Settings $settings -Base $base -State $State `
                 -Context (New-DTMergeContext -FontFace $FontFace) -ThemeOnly:$ThemeOnly
 
-    $before = if (Test-Path $Path) { (ConvertTo-DTJsonText (Read-DTJson $Path)) } else { '' }
+    # The merge deep-copies its input, so $settings is still what's on disk.
+    $before = if (Test-Path $Path) { ConvertTo-DTJsonText $settings } else { '' }
     $after  = ConvertTo-DTJsonText $merged
     if ($before -eq $after) { Write-DTSkip 'settings.json already up to date'; return }
-    if ($DryRun) { Write-Host "  would update $Path" -ForegroundColor DarkYellow; return }
+    if ($DryRun) { Write-DTWould "update $Path"; return }
 
     if (Test-Path $Path) {
         $bak = if ($ThemeOnly) { "$Path.bak-dev-terminal" } else { "$Path.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')" }
@@ -477,7 +520,7 @@ function Install-WingetPackage {
     }
     $installed = winget list --id $Id --exact --accept-source-agreements 2>$null | Out-String
     if ($installed -match [regex]::Escape($Id)) { Write-DTSkip "$Label already installed"; return }
-    if ($DryRun) { Write-Host "  would install $Label ($Id)" -ForegroundColor DarkYellow; return }
+    if ($DryRun) { Write-DTWould "install $Label ($Id)"; return }
 
     Write-DTInfo "installing $Label ..."
     $out = winget install --id $Id --exact --source winget --accept-package-agreements `
@@ -496,7 +539,7 @@ function Install-DTModule {
     param([Parameter(Mandatory)][string]$Name, [switch]$Prerelease, [switch]$DryRun)
 
     if (Get-Module -ListAvailable -Name $Name) { Write-DTSkip "$Name already installed"; return }
-    if ($DryRun) { Write-Host "  would install module $Name" -ForegroundColor DarkYellow; return }
+    if ($DryRun) { Write-DTWould "install module $Name"; return }
 
     if (Get-Command Install-PSResource -ErrorAction SilentlyContinue) {
         try {
@@ -573,7 +616,7 @@ function Install-NerdFont {
     param([switch]$DryRun)
 
     if ($face = Get-DTNerdFontFace) { Write-DTSkip "$face already installed"; return $true }
-    if ($DryRun) { Write-Host '  would install CaskaydiaCove Nerd Font' -ForegroundColor DarkYellow; return $true }
+    if ($DryRun) { Write-DTWould 'install CaskaydiaCove Nerd Font'; return $true }
 
     if (Get-Command oh-my-posh -ErrorAction SilentlyContinue) {
         Write-DTInfo 'trying: oh-my-posh font install CascadiaCode --user'
@@ -620,7 +663,6 @@ function Install-DTProfile {
     #>
     param([switch]$DryRun, [string]$Path = $PROFILE.CurrentUserCurrentHost)
 
-    $path   = $Path
     $target = Join-Path (Get-DTRoot) 'profile\profile.ps1'
     $loader = ". '$($target.Replace("'", "''"))'"
     $stub   = "# dev-terminal: the shared profile lives in the repo. Your own additions go below.`n$loader`n"
@@ -629,7 +671,7 @@ function Install-DTProfile {
     $current = if (Test-Path $path) { Get-Content $path -Raw } else { $null }
 
     if ($current -and $current.Contains($loader)) { Write-DTSkip 'profile already loads the repo profile'; return }
-    if ($DryRun) { Write-Host "  would point $path at $target" -ForegroundColor DarkYellow; return }
+    if ($DryRun) { Write-DTWould "point $path at $target"; return }
 
     $dir = Split-Path -Parent $path
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
@@ -653,7 +695,7 @@ function Set-DTGitDelta {
         Write-DTSkip 'git or delta not installed; leaving the git pager alone'
         return
     }
-    if ($DryRun) { Write-Host '  would set delta as the git pager' -ForegroundColor DarkYellow; return }
+    if ($DryRun) { Write-DTWould 'set delta as the git pager'; return }
     git config --global core.pager delta
     git config --global interactive.diffFilter 'delta --color-only'
     git config --global delta.navigate true
@@ -720,31 +762,22 @@ function Set-TerminalTheme {
         return
     }
 
-    if ($Name) {
-        if ((Get-DTThemeName) -notcontains $Name.ToLowerInvariant()) {
-            throw "Unknown theme '$Name'. Available: $((Get-DTThemeName) -join ', ')"
-        }
-        $state.theme = $Name.ToLowerInvariant()
-    }
-    if ($Glow)       { $state.glow = $Glow -eq 'On' }
-    if ($Background) { $state.background = $Background.ToLowerInvariant() }
-    if ($PSBoundParameters.ContainsKey('Opacity')) { $state.opacity = $Opacity }
-
+    Set-DTStateChoice -State $state @PSBoundParameters
     Save-DTState $state
     Update-TerminalSettings -State $state -ThemeOnly
     Set-DTSessionColors $state.theme
 
-    $theme = Get-DTThemeData $state.theme
-    Write-Host ("  {0}, glow {1}, background {2}" -f $theme.name, $(if ($state.glow) { 'on' } else { 'off' }), $state.background) -ForegroundColor Magenta
+    Write-Host "  $(Format-DTState $state -ThemeName (Get-DTThemeData $state.theme).name)" -ForegroundColor Magenta
 }
 
 #endregion
 
 Export-ModuleMember -Function @(
     'Set-TerminalTheme'
-    'Update-TerminalSettings', 'Merge-TerminalSettings', 'Resolve-DTTheme', 'ConvertTo-DTKeyChord'
+    'Update-TerminalSettings', 'Merge-TerminalSettings', 'Resolve-DTTheme', 'Resolve-DTThemeSet', 'ConvertTo-DTKeyChord'
     'Install-WingetPackage', 'Install-DTModule', 'Install-NerdFont', 'Install-DTProfile', 'Set-DTGitDelta', 'Get-DTNerdFontFace'
-    'Get-DTRoot', 'Get-DTThemeName', 'Get-DTThemeData', 'Get-DTState', 'Save-DTState', 'Get-TerminalSettingsPath'
+    'Get-DTRoot', 'Get-DTThemeName', 'Get-DTThemePath', 'Resolve-DTThemeId', 'Get-DTThemeData', 'Get-TerminalSettingsPath'
+    'Get-DTState', 'Save-DTState', 'Set-DTStateChoice', 'Format-DTState'
     'Set-DTSessionColors', 'Read-DTJson', 'Write-DTJson', 'ConvertTo-DTJsonText'
-    'Write-DTStep', 'Write-DTOk', 'Write-DTSkip', 'Write-DTInfo', 'Write-DTWarn', 'Write-DTFail', 'Get-DTFailures'
+    'Write-DTStep', 'Write-DTOk', 'Write-DTSkip', 'Write-DTInfo', 'Write-DTWarn', 'Write-DTWould', 'Write-DTFail', 'Get-DTFailures'
 )

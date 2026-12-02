@@ -6,12 +6,13 @@ BeforeAll {
     $script:Root = Split-Path -Parent $PSScriptRoot
     $script:Base = Read-DTJson (Join-Path $Root 'terminal\settings.json')
     $script:User = Read-DTJson (Join-Path $PSScriptRoot 'fixtures\user-settings.json')
+    $script:Themes = Resolve-DTThemeSet
 
     function New-State($Theme = 'outrun', $Glow = $false, $Background = 'animated', $Opacity = $null) {
         [pscustomobject]@{ theme = $Theme; glow = $Glow; background = $Background; opacity = $Opacity }
     }
     function New-Context($Vs = $null, $FontFace = $null) {
-        @{ Root = $Root; ShaderPath = (Join-Path $Root 'terminal\glow.hlsl'); ShadowPath = (Join-Path $Root 'terminal\shadow.hlsl'); DevDir = '%USERPROFILE%\source'; VsInstall = $Vs; FontFace = $FontFace }
+        @{ Root = $Root; Themes = $Themes; ShaderPath = (Join-Path $Root 'terminal\glow.hlsl'); ShadowPath = (Join-Path $Root 'terminal\shadow.hlsl'); DevDir = '%USERPROFILE%\source'; VsInstall = $Vs; FontFace = $FontFace }
     }
     function Get-Profile($Settings, $Name) { $Settings.profiles.list | Where-Object { $_.name -eq $Name } }
     function Merge($State = (New-State), $Context = (New-Context), [switch]$ThemeOnly, $From = $User) {
@@ -144,7 +145,7 @@ Describe 'Merge-TerminalSettings' {
             $m.keybindings.id | Should -Not -Contain 'User.DevTerminal.SplitVs'
         }
         It 'builds the DevShell command line from the detected install' {
-            $vs = [pscustomobject]@{ InstanceId = 'abc123'; DevShellDll = 'C:\VS\Common7\Tools\Microsoft.VisualStudio.DevShell.dll'; Name = 'VS' }
+            $vs = [pscustomobject]@{ InstanceId = 'abc123'; DevShellDll = 'C:\VS\Common7\Tools\Microsoft.VisualStudio.DevShell.dll' }
             $m = Merge -Context (New-Context -Vs $vs)
             $p = Get-Profile $m 'Developer PowerShell for VS'
             $p.hidden | Should -BeFalse

@@ -19,7 +19,6 @@ $ProfileStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $Global:DevTerminalRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $DevTerminalRoot 'lib\Session.ps1')
 $DevTerminalState = Get-DTState
-$env:DEV_TERMINAL_THEME = $DevTerminalState.theme   # read by the prompt's palette
 
 #region Environment ---------------------------------------------------------
 
@@ -103,12 +102,12 @@ if (Get-Command oh-my-posh -ErrorAction SilentlyContinue) {
     # both auto-enabled by modern oh-my-posh whenever the theme contains a
     # "transient_prompt" / "tooltips" section -- dev.omp.json has both.
     #
-    # Enable-PoshTransientPrompt / Enable-PoshTooltips were removed once that
-    # landed, so only call them if this is an older build that still needs them.
-    if (Get-Command Enable-PoshTransientPrompt -ErrorAction SilentlyContinue) {
+    # Older builds need Enable-PoshTransientPrompt / Enable-PoshTooltips called.
+    # Newer ones dropped the first and call the second from init themselves, so
+    # the first one's presence marks an older build. Test-Path, not Get-Command,
+    # because a missing command makes Get-Command search the whole module path.
+    if (Test-Path Function:\Enable-PoshTransientPrompt) {
         Enable-PoshTransientPrompt
-    }
-    if (Get-Command Enable-PoshTooltips -ErrorAction SilentlyContinue) {
         Enable-PoshTooltips
     }
 }
@@ -158,13 +157,12 @@ if (Get-Module PSReadLine) {
         param($key, $arg)
         $line = $null; $cursor = $null
         [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
-        if ($cursor -lt $line.Length -and $line[$cursor] -eq '"') {
-            [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($cursor + 1)
-        }
-        else {
+        # Step over a closing quote; otherwise insert a pair. Either way the
+        # cursor ends just after the first quote.
+        if ($cursor -ge $line.Length -or $line[$cursor] -ne '"') {
             [Microsoft.PowerShell.PSConsoleReadLine]::Insert('""')
-            [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($cursor + 1)
         }
+        [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($cursor + 1)
     }
 
     # Alt+s -- prefix the current line with sudo-equivalent elevation note
@@ -200,8 +198,8 @@ finally {
 }
 
 # PSFzf: ctrl+t = file picker, ctrl+r = history picker
-if (Get-Module -ListAvailable PSFzf) {
-    Import-Module PSFzf -ErrorAction SilentlyContinue
+Import-Module PSFzf -ErrorAction SilentlyContinue
+if (Get-Module PSFzf) {
     Set-PsFzfOption -PSReadlineChordProvider 'Ctrl+t' `
                     -PSReadlineChordReverseHistory 'Ctrl+r' `
                     -TabExpansion
@@ -247,17 +245,16 @@ Import-CachedInit -Name 'gh'    -Command 'gh'    -Generator { gh completion -s p
 Import-CachedInit -Name 'pnpm'  -Command 'pnpm'  -Generator { pnpm completion pwsh }
 
 # posh-git gives `git ` tab completion for branches/remotes.
-# It costs ~80ms; loaded lazily the first time you run git.
-if (Get-Module -ListAvailable posh-git) {
-    function git {
-        # Remove this wrapper first: posh-git runs `git --version` while it
-        # loads, and that must reach git.exe, not come back here.
-        Remove-Item Function:\git -ErrorAction SilentlyContinue
-        Import-Module posh-git -ErrorAction SilentlyContinue
-        if ($GitPromptSettings) { $GitPromptSettings.EnableFileStatus = $false }   # oh-my-posh shows status
-        # Git for Windows puts more than one git.exe on PATH; run the first.
-        & (Get-Command git -CommandType Application | Select-Object -First 1) @args
-    }
+# It costs ~80ms; loaded lazily the first time you run git (if installed:
+# probing for it here would cost startup time instead).
+function git {
+    # Remove this wrapper first: posh-git runs `git --version` while it
+    # loads, and that must reach git.exe, not come back here.
+    Remove-Item Function:\git -ErrorAction SilentlyContinue
+    Import-Module posh-git -ErrorAction SilentlyContinue
+    if ($GitPromptSettings) { $GitPromptSettings.EnableFileStatus = $false }   # oh-my-posh shows status
+    # Git for Windows puts more than one git.exe on PATH; run the first.
+    & (Get-Command git -CommandType Application | Select-Object -First 1) @args
 }
 
 #endregion
@@ -287,9 +284,7 @@ else {
 
 # --- viewing
 if (Get-Command bat -ErrorAction SilentlyContinue) {
-    # Closest stock bat theme to both palettes; bat ships this one, so
-    # there is nothing extra to install.
-    $env:BAT_THEME = 'Dracula'
+    # bat's colour theme ($env:BAT_THEME) comes from the active theme's "bat".
     function cat  { bat --style=plain --paging=never @args }
     function catn { bat --style=numbers @args }
 }

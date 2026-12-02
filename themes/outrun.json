@@ -82,6 +82,7 @@
     "hl+": "#FFC857",
     "border": "#9484BC"
   },
+  "bat": "Dracula",
   "background": {
     "animated": "backgrounds/outrun.gif",
     "static": "backgrounds/outrun.png",

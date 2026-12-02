@@ -10,6 +10,7 @@
 #>
 
 $script:DTRoot = Split-Path -Parent $PSScriptRoot
+$script:DTDefaultTheme = 'outrun'
 
 function Get-DTRoot { $script:DTRoot }
 
@@ -23,11 +24,24 @@ function Get-DTThemeName {
         ForEach-Object { $_.BaseName } | Sort-Object
 }
 
-function Get-DTThemeData {
+function Get-DTThemePath {
+    <# themes\<id>.json for a theme name in any case. Throws for an unknown theme. #>
     param([Parameter(Mandatory)][string]$Name)
     $path = Join-Path $script:DTRoot "themes\$($Name.ToLowerInvariant()).json"
     if (-not (Test-Path $path)) { throw "Unknown theme '$Name'. Available: $((Get-DTThemeName) -join ', ')" }
-    Get-Content $path -Raw | ConvertFrom-Json
+    $path
+}
+
+function Resolve-DTThemeId {
+    <# The theme id (lower case) for a theme name in any case. Throws for an unknown theme. #>
+    param([Parameter(Mandatory)][string]$Name)
+    $null = Get-DTThemePath $Name
+    $Name.ToLowerInvariant()
+}
+
+function Get-DTThemeData {
+    param([Parameter(Mandatory)][string]$Name)
+    Get-Content (Get-DTThemePath $Name) -Raw | ConvertFrom-Json
 }
 
 function Get-DTState {
@@ -38,7 +52,7 @@ function Get-DTState {
           background  animated | static | none
           opacity     background opacity, or $null for the theme's default
     #>
-    $state = [ordered]@{ theme = 'outrun'; glow = $false; background = 'animated'; opacity = $null }
+    $state = [ordered]@{ theme = $script:DTDefaultTheme; glow = $false; background = 'animated'; opacity = $null }
     $path = Get-DTStatePath
     if (Test-Path $path) {
         try {
@@ -49,32 +63,24 @@ function Get-DTState {
         }
         catch { Write-Verbose "Ignoring unreadable state file $path : $_" }
     }
-    if ((Get-DTThemeName) -notcontains $state.theme) { $state.theme = 'outrun' }
+    # One file probe, not a listing of themes\: this runs at every shell start.
+    try { $state.theme = Resolve-DTThemeId "$($state.theme)" } catch { $state.theme = $script:DTDefaultTheme }
     [pscustomobject]$state
-}
-
-function Save-DTState {
-    param([Parameter(Mandatory)]$State)
-    $path = Get-DTStatePath
-    $dir = Split-Path -Parent $path
-    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    $State | ConvertTo-Json | Set-Content -Path $path -Encoding utf8
 }
 
 function Get-TerminalSettingsPath {
     <#
         Windows Terminal's settings.json: stable, then Preview, then unpackaged.
-        -Existing returns only a file that exists; otherwise the first
-        candidate whose folder exists (Terminal has run but not saved yet).
+        If none exists yet, the first candidate whose folder exists (Terminal
+        has run but not saved yet).
     #>
-    param([switch]$Existing)
     $candidates = @(
         "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json"
         "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe\LocalState\settings.json"
         "$env:LOCALAPPDATA\Microsoft\Windows Terminal\settings.json"
     )
     $hit = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-    if ($hit -or $Existing) { return $hit }
+    if ($hit) { return $hit }
     $candidates | Where-Object { Test-Path (Split-Path -Parent $_) } | Select-Object -First 1
 }
 
@@ -88,13 +94,14 @@ function Set-DTSessionColors {
     <#
         Applies a theme to the current shell: the oh-my-posh palette (read
         from $env:DEV_TERMINAL_THEME on every render), PSReadLine syntax
-        colours and fzf colours. Terminal colours live in settings.json and
-        are not touched here.
+        colours, fzf colours and bat's theme. Terminal colours live in
+        settings.json and are not touched here.
     #>
     param([Parameter(Mandatory)][string]$Name)
     $theme = Get-DTThemeData $Name
     $env:DEV_TERMINAL_THEME = $Name.ToLowerInvariant()
     $env:FZF_DEFAULT_OPTS = Get-DTFzfOptions $theme
+    $env:BAT_THEME = $theme.bat
 
     # Get-Command, not Get-Module: when this runs inside DevTerminal.psm1,
     # Get-Module only sees that module's own imports, not the global PSReadLine.

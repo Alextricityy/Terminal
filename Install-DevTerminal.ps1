@@ -207,16 +207,9 @@ if (-not $SkipConfig) {
     }
 
     $state = Get-DTState
-    if ($Theme) {
-        if ((Get-DTThemeName) -notcontains $Theme.ToLowerInvariant()) {
-            throw "Unknown theme '$Theme'. Available: $((Get-DTThemeName) -join ', ')"
-        }
-        $state.theme = $Theme.ToLowerInvariant()
-    }
-    if ($Glow)       { $state.glow = $Glow -eq 'On' }
-    if ($Background) { $state.background = $Background.ToLowerInvariant() }
-    if (-not $dry)   { Save-DTState $state }
-    Write-DTInfo ("theme: {0}, glow {1}, background {2}" -f $state.theme, $(if ($state.glow) { 'on' } else { 'off' }), $state.background)
+    Set-DTStateChoice -State $state -Name $Theme -Glow $Glow -Background $Background
+    if (-not $dry) { Save-DTState $state }
+    Write-DTInfo "theme: $(Format-DTState $state)"
 
     Install-DTProfile -DryRun:$dry
     Update-TerminalSettings -State $state -DryRun:$dry -FontFace $fontFace

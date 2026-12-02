@@ -32,7 +32,7 @@ param(
     [Parameter(Position = 0)][string]$Theme,
     [switch]$All,
     [switch]$Strict,
-    [double]$Opacity = -1
+    [ValidateRange(0.0, 1.0)][Nullable[double]]$Opacity
 )
 
 Import-Module (Join-Path $PSScriptRoot '..\lib\DevTerminal.psm1') -Force
@@ -124,7 +124,7 @@ $rows = foreach ($name in $names) {
     $accents = @($t.Data.accents)
     $bg = $t.Data.background
     $image = Join-Path (Get-DTRoot) "themes\$($bg.static -replace '/', '\')"
-    $alpha = if ($Opacity -ge 0) { $Opacity } else { [double]$bg.opacity }
+    $alpha = if ($null -ne $Opacity) { $Opacity } else { [double]$bg.opacity }
 
     foreach ($role in 'main', 'admin', 'night') {
         $scheme = $t.Schemes[$role]
