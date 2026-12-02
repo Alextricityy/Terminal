@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A Windows Terminal + PowerShell 7 dev environment with two switchable themes (Outrun, Vaporwave), animated backgrounds and an optional glow pixel shader. There's no build. The installer *links* the repo into the machine: `$PROFILE` dot-sources `profile/profile.ps1`, Terminal points at files in the repo, and `terminal/settings.json` is **merged** into Terminal's own `settings.json`, never copied over it. `README.md` is the user-facing doc (keys, commands, troubleshooting). Keep it in sync with behaviour.
+A Windows Terminal + PowerShell 7 dev environment with two switchable themes (Outrun, Vaporwave), animated backgrounds, a text-shadow pixel shader and an optional glow. There's no build. The installer *links* the repo into the machine: `$PROFILE` dot-sources `profile/profile.ps1`, Terminal points at files in the repo, and `terminal/settings.json` is **merged** into Terminal's own `settings.json`, never copied over it. `README.md` is the user-facing doc (keys, commands, troubleshooting). Keep it in sync with behaviour.
 
 ## Commands
 
@@ -15,7 +15,7 @@ Invoke-Pester ./tests -FullNameFilter '*ThemeOnly*'    # one test by name
 Invoke-ScriptAnalyzer -Path <file> -Settings ./PSScriptAnalyzerSettings.psd1
 ./tools/Build-Themes.ps1          # regenerate prompt palettes after editing themes/*.json (-Check to verify)
 ./tools/Test-Contrast.ps1 -All    # WCAG table for every theme
-./tools/Test-Shader.ps1 terminal/glow.hlsl   # compile the shader with D3DCompile (ps_4_0)
+./tools/Test-Shader.ps1 terminal/glow.hlsl   # compile a shader with D3DCompile (ps_4_0); also shadow.hlsl
 ./Install-DevTerminal.ps1 -WhatIfOnly        # dry run against the real machine
 ```
 
@@ -31,7 +31,7 @@ Don't run the installer or `Set-TerminalTheme` without `-WhatIfOnly` just to tes
 - **Placeholders in `terminal/settings.json`** (`@main`/`@admin`/`@night`, `@background`, `@devdir`, `@vsdevshell`, `@vs`/`@wsl`) are resolved by the merge. A profile's *role* comes from its `@`-scheme in the base file, not from the user's file.
 - **Merge rules:** kit profiles are upserted by GUID, schemes by name, and actions by id (with `User.DevTerminal.*` ids). A user keybinding is dropped only when its *key chord* collides with a kit binding (`ConvertTo-DTKeyChord` normalises `ctrl+=`→`ctrl+plus`, `,`→`comma`, …). Leftover actions whose command equals a kit action are folded into it. Generated WSL profiles (`source` `Windows.Terminal.Wsl`/`Microsoft.WSL`) get the night scheme unless the user chose another. `-ThemeOnly` (used by theme switching) only touches schemes and colorScheme/background/shader fields, so a switch never reverts changes the user made in Terminal's UI. The merge must stay idempotent (tested).
 - **State**: `%LOCALAPPDATA%\dev-terminal\state.json` (`theme`, `glow`, `background`, `opacity`). `Get-DTState` supplies defaults.
-- **`terminal/glow.hlsl`** must compile as `ps_4_0`: constant loop bounds only, and no `Time`, which would force continuous redraw. Glow is weighted by saturation, so foreground text stays crisp.
+- **Shaders**: `terminal/neon.hlsli` holds the code; `shadow.hlsl` (text shadow) and `glow.hlsl` (shadow + glow) just `#include` it, which Terminal and `Test-Shader.ps1` both resolve next to the file. The merge sets `glow.hlsl` when glow is on, else `shadow.hlsl` on profiles that show a background image, else nothing. The shadow is what keeps text readable over bright art, so `Test-Contrast.ps1` parses `SHADOW_OPACITY`/`SHADOW_COLOR` from `neon.hlsli`. Must compile as `ps_4_0`: constant loop bounds only, and no `Time`, which would force continuous redraw. With a background image the shader's input is transparent outside text and the `Background` cbuffer is all zeros.
 
 ## Gotchas
 
@@ -39,7 +39,8 @@ Don't run the installer or `Set-TerminalTheme` without `-WhatIfOnly` just to tes
 - **Dictionary `.Keys`**: on a parsed-JSON hashtable, `.Keys` returns the value of an entry named `keys` (keybindings have one). Always enumerate with `.PSBase.Keys`.
 - **`Get-Module` inside the module** doesn't see globally imported modules. Probe with `Get-Command` (see `Set-DTSessionColors`).
 - **Built-in aliases beat functions**: a profile shortcut named like a built-in alias (`gc`, `gp`, `gl`, `ni`) must have the alias removed in the profile's alias-removal loop. `tests/Repo.Tests.ps1` enforces this.
-- **Contrast**: `tools/Test-Contrast.ps1` checks the main scheme against the scheme background blended with the artwork's brightest 9×9 area at the theme opacity. Colours need 4.5:1, or 3:1 if listed in `accents`. Re-run it after any colour or artwork change.
+- **Contrast**: `tools/Test-Contrast.ps1` checks the main scheme against the artwork's brightest 9×9 area, blended over the scheme background at the theme opacity, then under the text shadow. Colours need 4.5:1, or 3:1 if listed in `accents`. Re-run it after any colour, artwork or shadow change.
+- **Terminal caches background images by file path** (forward slashes don't get around it), so a regenerated image only shows after a full Terminal restart. To check new art live without restarting, point the profile at a renamed copy, then restore with `Set-TerminalTheme`.
 - **Nerd Font name**: Nerd Fonts 3.x registers `CaskaydiaCove NF`, older releases `CaskaydiaCove Nerd Font`. `Get-DTNerdFontFace` detects which one is installed, and the merge writes that name.
 - Writing JSON goes through `ConvertTo-DTJsonText` (LF line endings, no BOM). Merging drops comments from the user's `settings.json`, which is why it's backed up first.
 - `tools/backgrounds/vaporwave.py` (Pillow) generates the Vaporwave art. The loop must stay seamless: anything animated completes whole cycles over `FRAMES`. The Outrun art's generator isn't in the repo.

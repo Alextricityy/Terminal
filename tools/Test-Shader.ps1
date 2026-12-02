@@ -7,7 +7,8 @@
 .DESCRIPTION
     Uses d3dcompiler_47.dll, which ships with Windows. Compiles for ps_4_0
     (the lowest target Terminal supports), so a shader that passes here
-    compiles on any GPU Terminal runs on.
+    compiles on any GPU Terminal runs on. #include resolves relative to the
+    shader's own folder, as it does in Terminal.
 
     Returns an object with Success and Messages; throws with -Strict.
 
@@ -47,8 +48,9 @@ namespace DevTerminal {
         // Returns the HRESULT; messages receives warnings and errors.
         public static int Compile(string source, string name, string entry, string target, out string messages) {
             ID3DBlob code, errors;
-            // D3DCOMPILE_ENABLE_STRICTNESS (1 << 11), D3DCOMPILE_OPTIMIZATION_LEVEL3 (1 << 15)
-            int hr = D3DCompile(source, (UIntPtr)source.Length, name, IntPtr.Zero, IntPtr.Zero,
+            // D3DCOMPILE_ENABLE_STRICTNESS (1 << 11), D3DCOMPILE_OPTIMIZATION_LEVEL3 (1 << 15).
+            // (IntPtr)1 is D3D_COMPILE_STANDARD_FILE_INCLUDE: includes are found next to `name`.
+            int hr = D3DCompile(source, (UIntPtr)source.Length, name, IntPtr.Zero, (IntPtr)1,
                                 entry, target, (1u << 11) | (1u << 15), 0, out code, out errors);
             messages = errors == null ? "" :
                 Marshal.PtrToStringAnsi(errors.GetBufferPointer(), (int)errors.GetBufferSize()).TrimEnd('\0', '\n', '\r');

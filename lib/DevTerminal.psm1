@@ -179,6 +179,7 @@ function New-DTMergeContext {
     @{
         Root       = $root
         ShaderPath = Join-Path $root 'terminal\glow.hlsl'
+        ShadowPath = Join-Path $root 'terminal\shadow.hlsl'
         DevDir     = if (Test-Path $devDir) { '%USERPROFILE%\source' } else { '%USERPROFILE%' }
         VsInstall  = Get-DTVsInstall
         FontFace   = $FontFace
@@ -192,7 +193,13 @@ function Resolve-DTVsCommandline {
 }
 
 function Set-DTThemeFields {
-    <# Writes the theme-dependent fields (scheme, background, glow) onto one profile. #>
+    <#
+        Writes the theme-dependent fields (scheme, background, shader) onto one profile.
+
+        Shader: glow.hlsl when glow is on. Otherwise shadow.hlsl when the
+        profile shows a background image, because the art is bright and only
+        the shader's text shadow keeps text readable over it. Otherwise none.
+    #>
     param(
         [System.Collections.IDictionary]$Entry,
         [string]$Role,
@@ -203,12 +210,15 @@ function Set-DTThemeFields {
     )
     $Entry['colorScheme'] = $Theme.SchemeNames[$Role]
 
+    $bg = $Theme.Data.background
+    $file = if (-not $HasBackground) { $null }
+            else { switch ($State.background) { 'static' { $bg.static } 'none' { $null } default { $bg.animated } } }
+
     if ($State.glow) { $Entry[$script:ShaderKey] = $Context.ShaderPath }
+    elseif ($file)   { $Entry[$script:ShaderKey] = $Context.ShadowPath }
     else             { $Entry.Remove($script:ShaderKey) }
 
     if (-not $HasBackground) { return }
-    $bg = $Theme.Data.background
-    $file = switch ($State.background) { 'static' { $bg.static } 'none' { $null } default { $bg.animated } }
     if ($file) {
         $Entry['backgroundImage'] = Join-Path $Context.Root "themes\$($file -replace '/', '\')"
         $Entry['backgroundImageOpacity'] = if ($null -ne $State.opacity) { [double]$State.opacity } else { [double]$bg.opacity }

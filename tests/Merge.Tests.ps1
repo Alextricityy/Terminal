@@ -11,7 +11,7 @@ BeforeAll {
         [pscustomobject]@{ theme = $Theme; glow = $Glow; background = $Background; opacity = $Opacity }
     }
     function New-Context($Vs = $null, $FontFace = $null) {
-        @{ Root = $Root; ShaderPath = (Join-Path $Root 'terminal\glow.hlsl'); DevDir = '%USERPROFILE%\source'; VsInstall = $Vs; FontFace = $FontFace }
+        @{ Root = $Root; ShaderPath = (Join-Path $Root 'terminal\glow.hlsl'); ShadowPath = (Join-Path $Root 'terminal\shadow.hlsl'); DevDir = '%USERPROFILE%\source'; VsInstall = $Vs; FontFace = $FontFace }
     }
     function Get-Profile($Settings, $Name) { $Settings.profiles.list | Where-Object { $_.name -eq $Name } }
     function Merge($State = (New-State), $Context = (New-Context), [switch]$ThemeOnly, $From = $User) {
@@ -118,14 +118,21 @@ Describe 'Merge-TerminalSettings' {
                 $p.Contains($k) | Should -BeFalse
             }
         }
-        It 'adds the shader to themed profiles when glow is on, and removes it when off' {
+        It 'adds the glow shader to themed profiles when glow is on' {
             $on = Merge -State (New-State outrun $true)
             (Get-Profile $on 'PowerShell')['experimental.pixelShaderPath'] | Should -BeLike '*terminal\glow.hlsl'
-            (Get-Profile $on 'Ubuntu-24.04')['experimental.pixelShaderPath'] | Should -Not -BeNullOrEmpty
+            (Get-Profile $on 'Ubuntu-24.04')['experimental.pixelShaderPath'] | Should -BeLike '*terminal\glow.hlsl'
             (Get-Profile $on 'My SSH box').Contains('experimental.pixelShaderPath') | Should -BeFalse
-
+        }
+        It 'with glow off, uses the text-shadow shader only where there is a background image' {
+            $on  = Merge -State (New-State outrun $true)
             $off = Merge -State (New-State outrun $false) -From $on
-            (Get-Profile $off 'PowerShell').Contains('experimental.pixelShaderPath') | Should -BeFalse
+            (Get-Profile $off 'PowerShell')['experimental.pixelShaderPath'] | Should -BeLike '*terminal\shadow.hlsl'
+            (Get-Profile $off 'PowerShell (Admin)').Contains('experimental.pixelShaderPath') | Should -BeFalse
+            (Get-Profile $off 'Ubuntu-24.04').Contains('experimental.pixelShaderPath') | Should -BeFalse
+
+            $none = Merge -State (New-State outrun $false none) -From $on
+            (Get-Profile $none 'PowerShell').Contains('experimental.pixelShaderPath') | Should -BeFalse
         }
     }
 
