@@ -23,11 +23,12 @@
 // Plain text in the foreground colour stays crisp, because a halo around
 // every character smears it. So each pixel's glow is weighted by
 // saturation: neon pink, aqua or mint glow fully, while near-white and greys
-// barely do. The halo is two Gaussian-weighted Vogel disks (golden-angle
-// spirals): a tight one for the bright rim and a wide one for the soft
-// bloom, the same layering as the VS Code text-shadows (2px, 6px, 12px).
-// The halo is only added around glyphs, never on them, so letters, icons and
-// the dark text inside prompt segments stay as sharp as without the shader.
+// barely do. It is deliberately faint, matched to the VS Code theme as
+// measured in a screenshot: one soft Gaussian halo (a Vogel disk, a
+// golden-angle spiral of samples) reaching about 5 pixels, giving the pixel
+// next to a letter about 10% of the letter's colour. It is only added
+// around glyphs, never on them, so letters, icons and the dark text inside
+// prompt segments stay as sharp as without the shader.
 //
 // Must compile as ps_4_0, so loops have constant bounds and are unrolled.
 // tests/Repo.Tests.ps1 checks both shaders with tools/Test-Shader.ps1.
@@ -49,12 +50,9 @@ cbuffer PixelShaderSettings {
 #define SHADOW_REACH   float2(20.0, 9.0)  // how far the band reaches past text, in DIPs: across, up/down
 #define SHADOW_FILL    0.14   // weighted share of the area that is text at which the band is full
 
-#define GLOW_STRENGTH  1.15   // overall brightness of the halo
-#define RIM_RADIUS     3.0    // tight halo radius, in DIPs
-#define BLOOM_RADIUS   11.0   // wide halo radius, in DIPs
-#define RIM_WEIGHT     0.35
-#define GLOW_GAP       1.5    // no glow this close to a glyph, in DIPs: keeps edges and counters clean
-#define BLOOM_WEIGHT   0.75
+#define GLOW_STRENGTH  3.0    // brightness of the halo
+#define GLOW_RADIUS    6.0    // how far it reaches, in DIPs (scaled by Scale)
+#define GLOW_GAP       0.0    // no glow within this distance of a glyph, in DIPs (0: only not on the glyph itself)
 #define SAT_LOW        0.20   // saturation below this: no glow
 #define SAT_HIGH       0.55   // saturation above this: full glow
 #define FILL_LOW       0.45   // neighbourhood this full of colour: start fading the glow
@@ -63,8 +61,7 @@ cbuffer PixelShaderSettings {
 // ---------------------------------------------------------------------------
 
 static const int   SHADOW_TAPS  = 48;
-static const int   RIM_TAPS     = 16;
-static const int   BLOOM_TAPS   = 32;
+static const int   GLOW_TAPS    = 24;
 static const float GOLDEN_ANGLE = 2.39996323;
 
 // Tap i of n on a Vogel disk (golden-angle spiral) of radius 1, and its
@@ -164,18 +161,18 @@ float4 Neon(float2 tex, const bool glowOn)
     if (!glowOn)
         return color;
 
-    float4 rim   = Halo(tex, RIM_RADIUS * scale, RIM_TAPS);
-    float4 bloom = Halo(tex, BLOOM_RADIUS * scale, BLOOM_TAPS);
-    float3 glow  = (rim.rgb * RIM_WEIGHT + bloom.rgb * BLOOM_WEIGHT) * GLOW_STRENGTH;
+    float4 halo = Halo(tex, GLOW_RADIUS * scale, GLOW_TAPS);
+    float3 glow = halo.rgb * GLOW_STRENGTH;
 
     // Inside a filled coloured block (a prompt segment, a selection) nearly
     // the whole neighbourhood glows; fade the glow out there.
-    glow *= 1.0 - smoothstep(FILL_LOW, FILL_HIGH, rim.a);
+    glow *= 1.0 - smoothstep(FILL_LOW, FILL_HIGH, halo.a);
 
-    // Only around glyphs, never on them or right next to them. At 10-pixel
-    // glyphs, a halo on a stroke's edge pixels or inside a letter's counters
-    // (the holes in A, D, e) blurs the letter. So the glow starts a little
-    // way out, leaving a thin dark gap that keeps every edge's contrast.
+    // Only around glyphs, never on them: a halo laid over a letter or icon
+    // blurs it. At this faint strength the halo can touch a glyph without
+    // costing sharpness (measured: same edge contrast as no glow). A brighter
+    // glow needs GLOW_GAP > 0, which keeps a thin dark gap around strokes and
+    // inside letters' counters (the holes in A, D, e).
     glow *= 1.0 - NearInk(tex, GLOW_GAP * scale);
 
     // Screen blend. Alpha rises with the glow, so the halo also shows over a
