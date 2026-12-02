@@ -37,6 +37,16 @@ Describe 'Scripts' {
 }
 
 Describe 'Profile' {
+    It 'runs git on the first call, through the lazy posh-git wrapper' -Skip:(-not (Get-Module -ListAvailable posh-git) -or -not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) {
+        # The wrapper must remove itself before posh-git loads (posh-git runs
+        # `git --version`), and cope with Git for Windows' two git.exe on PATH.
+        $profilePath = Join-Path $Root 'profile\profile.ps1'
+        $out = pwsh -NoLogo -NoProfile -Command ". '$profilePath' *> `$null; git --version 3>&1 2>&1; (Get-Command git).CommandType"
+        $out[0] | Should -Match '^git version'
+        $out[-1] | Should -Be 'Application'
+        @($out).Count | Should -Be 2 -Because 'there should be no warnings or errors'
+    }
+
     It 'has no shortcut function hidden by a built-in alias' {
         # Built-in aliases win over functions, so a profile function sharing a
         # built-in alias name (gc, gp, gl, ni, ...) never runs unless the
