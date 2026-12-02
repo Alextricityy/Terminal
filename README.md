@@ -3,11 +3,11 @@
 A Windows Terminal and PowerShell 7 setup for Node/TypeScript and .NET/C# work,
 with two switchable retro themes, animated backgrounds and an optional neon glow.
 
-| Outrun | Vaporwave |
-|---|---|
-| ![Outrun background](themes/backgrounds/outrun.png) | ![Vaporwave background](themes/backgrounds/vaporwave.png) |
+![Vaporwave with the glow on](docs/vaporwave-glow.png)
+*Vaporwave, glow on.*
 
-*The background art for each theme. In the terminal it sits behind the text at about 15–20% opacity.*
+![Outrun](docs/outrun.png)
+*Outrun, glow off.*
 
 ```powershell
 theme vaporwave        # switch theme: open windows change immediately
@@ -18,7 +18,7 @@ theme outrun -Background Static
 ## Install
 
 ```powershell
-git clone https://github.com/<you>/<this-repo>.git $HOME\source\dev-terminal
+git clone https://github.com/Alextricityy/dev-terminal.git $HOME\source\dev-terminal
 cd $HOME\source\dev-terminal
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 .\Install-DevTerminal.ps1                    # add -WhatIfOnly to preview first
@@ -322,6 +322,11 @@ python tools/backgrounds/vaporwave.py
 ```
 
 The Outrun artwork predates this repo and its generator isn't included.
+
+**Regenerating the screenshots**: switch theme, then run
+`.\tools\screenshots\Capture-Screenshot.ps1 -Out docs\<name>.png`. It opens a Terminal
+window running `tools/screenshots/Demo.ps1`, captures only that window (background and
+glow included), and closes it.
 
 ## Things deliberately left off
 
