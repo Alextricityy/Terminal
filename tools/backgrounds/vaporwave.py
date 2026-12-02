@@ -40,16 +40,18 @@ NIGHT = (0x19, 0x12, 0x2A)
 PINK = (0xFF, 0x3C, 0xAC)
 ROSE = (0xFF, 0x7A, 0xC8)
 VIOLET = (0xB0, 0x48, 0xFF)
+# The sun, top to horizon. Fully saturated: a pastel darkened looks grey.
+SUN = [(0.0, (0xFF, 0x2E, 0x8C)), (0.5, (0xF0, 0x1E, 0xC8)), (1.0, (0x8C, 0x2C, 0xFF))]
 AQUA = (0x2C, 0xD2, 0xFF)
 SILHOUETTE = (0x12, 0x0B, 0x22)
 
-# Grading: luminance is compressed so the brightest area (the sun) lands at
-# MAX_LUMINANCE, which keeps every text colour readable over it (see
-# tools/Test-Contrast.ps1). Hue and saturation are kept. KNEE sets how much
-# the darks are lifted relative to the highlights: smaller keeps more of the
-# difference between sky and sun.
+# Grading: luminance is scaled so that the sun's brightest colour lands at
+# MAX_LUMINANCE, which keeps every text colour readable over
+# it (see tools/Test-Contrast.ps1). Anything brighter is clipped to that.
+# Hue and saturation are kept. Below 1, GAMMA lifts the darks; at 1 the sky
+# keeps its full difference from the sun, which is what makes the sun stand out.
 MAX_LUMINANCE = 0.036
-KNEE = 0.06
+GAMMA = 0.85
 
 
 def lerp(a: float, b: float, t: float) -> float:
@@ -115,11 +117,11 @@ def draw_stars(img: Image.Image, stars: list[tuple], frame: int) -> None:
 # --------------------------------------------------------------------- sun ---
 
 def draw_sun(img: Image.Image, cx: int, cy: int, r: int, horizon: int) -> None:
-    """A striped sun: rose at the top, through hot pink, to violet at the horizon."""
+    """A striped sun: hot pink at the top, through magenta, to violet at the horizon."""
     sun = Image.new("RGB", img.size, (0, 0, 0))
     mask = Image.new("L", img.size, 0)
     sd, md = ImageDraw.Draw(sun), ImageDraw.Draw(mask)
-    stops = [(0.0, ROSE), (0.5, PINK), (1.0, VIOLET)]
+    stops = SUN
     for y in range(cy - r, cy + r + 1):
         sd.line([(cx - r, y), (cx + r, y)], fill=gradient(stops, (y - (cy - r)) / (2 * r)))
     md.ellipse([cx - r, cy - r, cx + r, cy + r], fill=255)
@@ -270,13 +272,17 @@ def _srgb(c: float) -> float:
     return c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
 
 
+def _luminance(lin: list[float]) -> float:
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
 def _grade_colour(r: float, g: float, b: float) -> tuple:
     lin = [_linear(c) for c in (r, g, b)]
-    lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    lum = _luminance(lin)
     if lum <= 1e-6:
         return r, g, b
-    # Reinhard-style curve through (0, 0) and (1, MAX_LUMINANCE)
-    target = MAX_LUMINANCE * lum * (1 + KNEE) / (lum + KNEE)
+    sun = max(_luminance([_linear(c / 255) for c in colour]) for _, colour in SUN)
+    target = MAX_LUMINANCE * min(1.0, lum / sun) ** GAMMA
     return tuple(_srgb(min(1.0, c * target / lum)) for c in lin)
 
 
