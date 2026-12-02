@@ -96,6 +96,9 @@ spacing per loop, so the last frame flows into the first with no jump. Only the 
 profile has a background. The whole point of the separate admin and night schemes is that
 those shells look different at a glance.
 
+After regenerating an image, restart Terminal (close every window). It caches images by
+path, so until then it keeps showing the old one, even in new windows.
+
 If the animation bothers you or costs GPU, use `theme -Background Static` (zero animation
 cost) or `None`. Animated backgrounds have historically crashed Terminal on some
 GPU/driver combinations: if Terminal becomes unstable, rule that out first.
@@ -107,9 +110,14 @@ composited with the brightest area of the artwork (the sun) at the theme's opaci
 against the flat background would be optimistic, because text that crosses the sun still has
 to be readable. Foreground and ANSI colours reach WCAG AA for normal text (4.5:1). The
 exceptions reach AA for large text (3:1): the accents (Outrun's red, blue and purple;
-Vaporwave's red), and `brightBlack` in both themes, which is meant to be dim. That's why
-Vaporwave uses a slightly lower background opacity (14%) than Outrun (20%): its sun is paler
-and brighter. `tools/Test-Contrast.ps1` prints the full table, and CI runs it.
+Vaporwave's red), and `brightBlack` in both themes, which is meant to be dim.
+`tools/Test-Contrast.ps1` prints the full table, and CI runs it.
+
+Outrun's art is shown at 20% opacity. Vaporwave's is shown at 100%, because
+`tools/backgrounds/vaporwave.py` draws it in full neon and then grades it down to a
+brightness that text can sit on, keeping hue and saturation. A low opacity would get the
+brightness right too, but by blending every colour towards the background, which turns the
+neon grey and the warm colours brown.
 
 ## What gets installed
 
