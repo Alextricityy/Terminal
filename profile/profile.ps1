@@ -234,14 +234,14 @@ Import-CachedInit -Name 'pnpm'  -Command 'pnpm'  -Generator { pnpm completion pw
 # posh-git gives `git ` tab completion for branches/remotes.
 # It costs ~80ms; loaded lazily the first time you run git.
 if (Get-Module -ListAvailable posh-git) {
-    function Enable-GitCompletion {
-        Import-Module posh-git -ErrorAction SilentlyContinue
-        $GitPromptSettings.EnableFileStatus = $false   # oh-my-posh already shows status
-        Remove-Item Function:\git -ErrorAction SilentlyContinue
-    }
     function git {
-        Enable-GitCompletion
-        & (Get-Command git -CommandType Application) @args
+        # Remove this wrapper first: posh-git runs `git --version` while it
+        # loads, and that must reach git.exe, not come back here.
+        Remove-Item Function:\git -ErrorAction SilentlyContinue
+        Import-Module posh-git -ErrorAction SilentlyContinue
+        if ($GitPromptSettings) { $GitPromptSettings.EnableFileStatus = $false }   # oh-my-posh shows status
+        # Git for Windows puts more than one git.exe on PATH; run the first.
+        & (Get-Command git -CommandType Application | Select-Object -First 1) @args
     }
 }
 

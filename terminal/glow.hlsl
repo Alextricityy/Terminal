@@ -38,6 +38,8 @@ cbuffer PixelShaderSettings {
 #define BLOOM_WEIGHT   0.75
 #define SAT_LOW        0.20   // saturation below this: no glow
 #define SAT_HIGH       0.55   // saturation above this: full glow
+#define FILL_LOW       0.45   // neighbourhood this full of colour: start fading the glow
+#define FILL_HIGH      0.80   // this full (inside a filled block): no glow
 
 // ---------------------------------------------------------------------------
 
@@ -45,8 +47,9 @@ static const int   RIM_TAPS     = 16;
 static const int   BLOOM_TAPS   = 32;
 static const float GOLDEN_ANGLE = 2.39996323;
 
-// How much light a pixel contributes to the glow, premultiplied.
-float3 GlowSource(float4 c)
+// How much light a pixel contributes to the glow (rgb, premultiplied), and
+// whether it is a glowing colour at all (a: 0 or 1, softened).
+float4 GlowSource(float4 c)
 {
     // What the pixel adds over the background. With a background image the
     // swap chain is transparent outside text, so c.a weights the background.
@@ -55,15 +58,18 @@ float3 GlowSource(float4 c)
     float hi  = max(lifted.r, max(lifted.g, lifted.b));
     float lo  = min(lifted.r, min(lifted.g, lifted.b));
     float sat = hi > 0.001 ? (hi - lo) / hi : 0.0;
+    float w   = smoothstep(SAT_LOW, SAT_HIGH, sat);
 
-    return lifted * smoothstep(SAT_LOW, SAT_HIGH, sat);
+    return float4(lifted * w, w * smoothstep(0.08, 0.25, hi));
 }
 
-float3 Halo(float2 uv, float radiusPx, const int taps)
+// Gaussian-weighted average of GlowSource around uv. In the result, a is
+// the share of the neighbourhood that glows.
+float4 Halo(float2 uv, float radiusPx, const int taps)
 {
     float2 texel  = 1.0 / Resolution;
     float  sigma  = radiusPx * 0.5;
-    float3 sum    = 0.0;
+    float4 sum    = 0.0;
     float  weight = 0.0;
 
     [unroll]
@@ -84,9 +90,15 @@ float4 main(float4 pos : SV_POSITION, float2 tex : TEXCOORD) : SV_TARGET
     float4 color = shaderTexture.Sample(samplerState, tex);
     float  scale = max(Scale, 1.0);
 
-    float3 glow = Halo(tex, RIM_RADIUS * scale, RIM_TAPS) * RIM_WEIGHT
-                + Halo(tex, BLOOM_RADIUS * scale, BLOOM_TAPS) * BLOOM_WEIGHT;
-    glow *= GLOW_STRENGTH;
+    float4 rim   = Halo(tex, RIM_RADIUS * scale, RIM_TAPS);
+    float4 bloom = Halo(tex, BLOOM_RADIUS * scale, BLOOM_TAPS);
+    float3 glow  = (rim.rgb * RIM_WEIGHT + bloom.rgb * BLOOM_WEIGHT) * GLOW_STRENGTH;
+
+    // Inside a filled coloured block (a prompt segment, a selection) nearly
+    // the whole neighbourhood glows, and blooming over the dark text in it
+    // would wash that text out. Thin glyphs never fill their neighbourhood,
+    // so fade the glow out only where coverage is close to total.
+    glow *= 1.0 - smoothstep(FILL_LOW, FILL_HIGH, rim.a);
 
     // Screen blend, so glow over a glyph brightens it without clipping to
     // white. Alpha rises with the glow, so the halo also shows over a
