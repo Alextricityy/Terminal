@@ -1,15 +1,17 @@
 """Generate the Vaporwave background: themes/backgrounds/vaporwave.gif and .png.
 
-A dusk-violet sky, a striped pastel sun, palm silhouettes and an aqua/pink
+A dusk-violet sky, a striped neon sun, palm silhouettes and an aqua/pink
 grid floor that scrolls towards the viewer. The animation loops seamlessly:
 over the 40 frames the grid advances by exactly one line spacing, and every
 other moving part (star twinkle) completes a whole number of cycles, so
 frame 40 would be identical to frame 0.
 
-The scene is drawn in vivid neon, then graded down (see grade()) to the
+The scene is drawn in vivid neon, then graded (see grade()) to the
 brightness it is shown at. Terminal shows the result at full opacity, so it
 keeps its colour: dimming a bright image with a low opacity instead blends
 every colour towards the background and turns it grey (orange turns brown).
+Text stays readable over it because the terminal shader draws a dark shadow
+behind text (terminal/neon.hlsli), not because the art is dark.
 
     python -m pip install -r tools/backgrounds/requirements.txt
     python tools/backgrounds/vaporwave.py
@@ -46,11 +48,12 @@ AQUA = (0x2C, 0xD2, 0xFF)
 SILHOUETTE = (0x12, 0x0B, 0x22)
 
 # Grading: luminance is scaled so that the sun's brightest colour lands at
-# MAX_LUMINANCE, which keeps every text colour readable over
-# it (see tools/Test-Contrast.ps1). Anything brighter is clipped to that.
-# Hue and saturation are kept. Below 1, GAMMA lifts the darks; at 1 the sky
-# keeps its full difference from the sun, which is what makes the sun stand out.
-MAX_LUMINANCE = 0.036
+# MAX_LUMINANCE (relative luminance, 0 to 1) and anything brighter is clipped
+# to it, so nothing in the scene is glaring. Hue and saturation are kept.
+# Below 1, GAMMA lifts the darks; at 1 the sky keeps its full difference from
+# the sun, which is what makes the sun stand out. tools/Test-Contrast.ps1
+# checks text over the result, under the shader's text shadow.
+MAX_LUMINANCE = 0.22
 GAMMA = 0.85
 
 

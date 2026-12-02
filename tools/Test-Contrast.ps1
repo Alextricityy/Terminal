@@ -5,13 +5,16 @@
 
 .DESCRIPTION
     For the main scheme, which has the background image, colours are checked
-    against the *blended* backdrop: the scheme background composited with the
-    brightest area of the artwork at the theme's opacity. Checking against the
-    flat background would be optimistic, because text that crosses the sun has
-    to stay readable too. "Brightest area" is the brightest 9x9-pixel average,
-    roughly one glyph, so a single-pixel star doesn't count but the sun does.
-    The admin and night schemes have no image, so they are checked against
-    their flat background.
+    against what is actually behind text: the brightest area of the artwork,
+    composited over the scheme background at the theme's opacity, then
+    darkened by the text shadow that terminal/shadow.hlsl and glow.hlsl draw
+    behind text (SHADOW_OPACITY and SHADOW_COLOR, read from
+    terminal/neon.hlsli). Checking against the flat background would be
+    optimistic, because text that crosses the sun has to stay readable too.
+    "Brightest area" is the brightest 9x9-pixel average, roughly one glyph,
+    so a single-pixel star doesn't count but the sun does. The admin and
+    night schemes have no image, so they are checked against their flat
+    background.
 
     Every colour must reach WCAG AA for normal text (4.5:1), except the ones the
     theme lists under "accents", which only need AA for large text (3:1). Accents
@@ -97,6 +100,15 @@ function Get-Luminance([double[]]$Rgb) {
     0.2126 * $lin[0] + 0.7152 * $lin[1] + 0.0722 * $lin[2]
 }
 
+function Get-DTShadow {
+    # The text shadow's strength and colour, from the shader source.
+    $src = Get-Content (Join-Path (Get-DTRoot) 'terminal\neon.hlsli') -Raw
+    if ($src -notmatch '#define\s+SHADOW_OPACITY\s+([\d.]+)') { throw 'SHADOW_OPACITY not found in terminal/neon.hlsli.' }
+    $opacity = [double]$Matches[1]
+    if ($src -notmatch '#define\s+SHADOW_COLOR\s+float3\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)') { throw 'SHADOW_COLOR not found in terminal/neon.hlsli.' }
+    @{ Opacity = $opacity; Color = [double[]]@(1..3 | ForEach-Object { [double]$Matches[$_] * 255 }) }
+}
+
 function Get-Contrast([double[]]$A, [double[]]$B) {
     $la = Get-Luminance $A; $lb = Get-Luminance $B
     ([Math]::Max($la, $lb) + 0.05) / ([Math]::Min($la, $lb) + 0.05)
@@ -105,6 +117,7 @@ function Get-Contrast([double[]]$A, [double[]]$B) {
 $colorKeys = @('foreground', 'white', 'brightWhite', 'red', 'green', 'yellow', 'blue', 'purple', 'cyan',
                'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightPurple', 'brightCyan')
 
+$shadow = Get-DTShadow
 $names = if ($All -or -not $Theme) { Get-DTThemeName } else { @($Theme) }
 $rows = foreach ($name in $names) {
     $t = Resolve-DTTheme $name
@@ -119,8 +132,12 @@ $rows = foreach ($name in $names) {
         $against = 'flat background'
         if ($role -eq 'main' -and (Test-Path $image)) {
             $sun = ConvertFrom-Hex (Get-BrightestPixel $image)
-            $backdrop = [double[]](0..2 | ForEach-Object { [Math]::Round($backdrop[$_] * (1 - $alpha) + $sun[$_] * $alpha) })
-            $against = "background + brightest artwork pixel at $([Math]::Round($alpha * 100))%"
+            $s = $shadow.Opacity
+            $backdrop = [double[]](0..2 | ForEach-Object {
+                $art = $backdrop[$_] * (1 - $alpha) + $sun[$_] * $alpha
+                [Math]::Round($art * (1 - $s) + $shadow.Color[$_] * $s)
+            })
+            $against = "brightest artwork at $([Math]::Round($alpha * 100))%, under the text shadow ($([Math]::Round($s * 100))%)"
         }
         elseif ($role -eq 'main') {
             Write-Warning "$($t.Name): $image not found; checking main against the flat background."

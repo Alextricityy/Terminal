@@ -9,7 +9,7 @@ Show-Cmd 'ls'
 eza --icons --group-directories-first
 Write-Host
 Show-Cmd 'git log --oneline --graph -4'
-git -c color.ui=always log --oneline --graph --decorate -4
+git --no-pager -c color.ui=always log --oneline --graph --decorate -4
 Write-Host
 Show-Cmd 'palette'
 $names = 'black', 'red', 'green', 'yellow', 'blue', 'purple', 'cyan', 'white'

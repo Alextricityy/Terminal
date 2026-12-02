@@ -74,20 +74,29 @@ highlighting and fzf. Shells that are already open keep their prompt and syntax 
 until restarted. Run `theme` on its own to see the current settings. From a shell without
 the profile, use `.\Set-TerminalTheme.ps1`, which takes the same arguments.
 
-### The glow
+### The glow and the text shadow
 
-`theme -Glow On` adds a soft neon bloom to coloured text, like Vaporwave '95's glow in
-VS Code. Windows Terminal has no CSS to do that with, so it's a pixel shader
-([`terminal/glow.hlsl`](terminal/glow.hlsl)) that Terminal runs over each frame it draws:
+Windows Terminal has no CSS, so both effects are a pixel shader that Terminal runs over each
+frame it draws. The shared code is [`terminal/neon.hlsli`](terminal/neon.hlsli).
+
+**The text shadow** is what lets the background art be bright. Behind and around text, the
+shader lays a soft dark backing, so every colour stays readable even over the sun, while the
+art shows at full strength everywhere else. It's on whenever a background image is:
+`terminal/shadow.hlsl` with the glow off, `terminal/glow.hlsl` with it on.
+
+**The glow** (`theme -Glow On`) adds a soft neon bloom to coloured text, like Vaporwave '95's
+glow in VS Code:
 
 - Only saturated colours glow. Plain text in the foreground colour stays crisp, because a
   halo around every character smears it. Neon pink, aqua and mint bloom; near-whites and
   greys barely do.
-- The background colour is subtracted first, so the background never glows.
-- It doesn't animate, so Terminal only redraws when the text changes and there's no idle GPU cost.
+- Inside filled blocks of colour (prompt segments) the glow fades out, so it doesn't wash
+  out the dark text in them.
 
-Tune it with the constants at the top of `glow.hlsl` (strength, radius, saturation
-cut-off). If an edit doesn't show up, run `theme -Glow Off` and then `theme -Glow On` to make Terminal reload it.
+Neither animates, so Terminal only redraws when the text changes and there's no idle GPU
+cost. Tune them with the constants at the top of `neon.hlsli` (shadow strength and reach,
+glow strength, radius, saturation cut-off). Terminal compiles the shader when a window
+opens, so open a new window to see an edit.
 
 ### Backgrounds
 
@@ -105,19 +114,19 @@ GPU/driver combinations: if Terminal becomes unstable, rule that out first.
 
 ### Contrast
 
-Every terminal colour is checked against the *blended* backdrop: the scheme background
-composited with the brightest area of the artwork (the sun) at the theme's opacity. Checking
-against the flat background would be optimistic, because text that crosses the sun still has
-to be readable. Foreground and ANSI colours reach WCAG AA for normal text (4.5:1). The
+Every terminal colour is checked against what is really behind it: the brightest area of the
+artwork (the sun), composited over the scheme background at the theme's opacity, then
+darkened by the text shadow (its strength is read from `neon.hlsli`). Checking against the
+flat background would be optimistic, because text that crosses the sun still has to be
+readable. Foreground and ANSI colours reach WCAG AA for normal text (4.5:1). The
 exceptions reach AA for large text (3:1): the accents (Outrun's red, blue and purple;
 Vaporwave's red), and `brightBlack` in both themes, which is meant to be dim.
 `tools/Test-Contrast.ps1` prints the full table, and CI runs it.
 
-Outrun's art is shown at 20% opacity. Vaporwave's is shown at 100%, because
-`tools/backgrounds/vaporwave.py` draws it in full neon and then grades it down to a
-brightness that text can sit on, keeping hue and saturation. A low opacity would get the
-brightness right too, but by blending every colour towards the background, which turns the
-neon grey and the warm colours brown.
+Outrun's art is shown at 20% opacity. Vaporwave's is shown at 100%:
+`tools/backgrounds/vaporwave.py` draws it in full neon and grades it to its final
+brightness itself, keeping hue and saturation. Dimming with a low opacity instead blends
+every colour towards the background, which turns neon grey and warm colours brown.
 
 ## What gets installed
 
@@ -280,8 +289,9 @@ you've picked a scheme for them, and points `ctrl+shift+7` / `ctrl+alt+shift+u` 
 
 **`~\source` doesn't exist**: profiles start there if it exists, and in your home folder if not.
 
-**The glow looks wrong or Terminal shows a shader error**: `theme -Glow Off`. The shader
-needs Terminal's default (Direct3D) renderer.
+**The glow looks wrong or Terminal shows a shader error**: `theme -Glow Off`, or
+`theme -Background None` to drop the shader entirely (the text shadow is only used with a
+background image). The shader needs Terminal's default (Direct3D) renderer.
 
 ## Development
 
@@ -293,7 +303,7 @@ lib/                      DevTerminal.psm1 (install, settings merge, theme switc
 profile/profile.ps1       the PowerShell profile
 prompt/dev.omp.json       oh-my-posh config; palettes generated from themes/
 terminal/settings.json    what gets merged into Terminal's settings.json
-terminal/glow.hlsl        the glow pixel shader
+terminal/*.hlsl[i]        the pixel shaders: text shadow, glow (neon.hlsli is shared)
 themes/*.json             every colour, per theme: the single source of truth
 themes/backgrounds/       artwork
 tools/                    Build-Themes, Test-Contrast, Test-Shader, backgrounds/
@@ -315,7 +325,7 @@ until it passes. `theme <name>` picks it up automatically.
 Install-PSResource Pester, PSScriptAnalyzer -Scope CurrentUser   # once
 Invoke-Pester ./tests                     # everything below, plus merge/install tests
 .\tools\Test-Contrast.ps1 -All            # contrast table
-.\tools\Test-Shader.ps1 terminal\glow.hlsl  # compiles the shader with Windows' D3DCompile
+.\tools\Test-Shader.ps1 terminal\glow.hlsl  # compiles a shader with Windows' D3DCompile
 .\tools\Build-Themes.ps1 -Check           # prompt palettes in sync
 ```
 

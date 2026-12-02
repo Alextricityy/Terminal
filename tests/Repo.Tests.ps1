@@ -28,7 +28,7 @@ Describe 'Scripts' {
     }
 
     It 'contain no machine-specific user paths' {
-        $hits = Get-ChildItem $Root -Recurse -File -Include *.ps1, *.psm1, *.json, *.md, *.hlsl, *.py, *.yml |
+        $hits = Get-ChildItem $Root -Recurse -File -Include *.ps1, *.psm1, *.json, *.md, *.hlsl, *.hlsli, *.py, *.yml |
             Where-Object FullName -notmatch '\\\.git\\' |
             Select-String -Pattern '[A-Za-z]:\\Users\\(?!you\b|<)[A-Za-z]' |
             ForEach-Object { "$($_.Filename):$($_.LineNumber)" }
@@ -107,8 +107,8 @@ Describe 'Generated and checked files' {
     It 'every theme meets its contrast requirements' -Skip:(-not $IsWindows) {
         { & (Join-Path $Root 'tools\Test-Contrast.ps1') -All -Strict | Out-Null } | Should -Not -Throw
     }
-    It 'the glow shader compiles for ps_4_0' -Skip:(-not $IsWindows) {
-        $r = & (Join-Path $Root 'tools\Test-Shader.ps1') (Join-Path $Root 'terminal\glow.hlsl')
+    It 'the <_> shader compiles for ps_4_0' -Skip:(-not $IsWindows) -ForEach 'glow', 'shadow' {
+        $r = & (Join-Path $Root 'tools\Test-Shader.ps1') (Join-Path $Root "terminal\$_.hlsl")
         $r.Messages | Should -BeNullOrEmpty
         $r.Success | Should -BeTrue
     }
