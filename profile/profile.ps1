@@ -19,6 +19,17 @@ $ProfileStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $Global:DevTerminalRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $DevTerminalRoot 'lib\Session.ps1')
 $DevTerminalState = Get-DTState
+# Set-DTSessionColors sets this too, but later: `oh-my-posh init` needs it first,
+# because it bakes the active palette's colour into the secondary prompt.
+$env:DEV_TERMINAL_THEME = $DevTerminalState.theme
+
+# lib\DevTerminal (theme switching, the settings merge) loads itself the first
+# time one of its commands runs, so it costs nothing at startup.
+$DevTerminalLib = Join-Path $DevTerminalRoot 'lib'
+if (($env:PSModulePath -split [IO.Path]::PathSeparator) -notcontains $DevTerminalLib) {
+    $env:PSModulePath = $DevTerminalLib + [IO.Path]::PathSeparator + $env:PSModulePath
+}
+Remove-Variable DevTerminalLib
 
 #region Environment ---------------------------------------------------------
 
@@ -50,37 +61,47 @@ if (-not (Test-Path $Script:CacheDir)) {
     New-Item -ItemType Directory -Path $Script:CacheDir -Force | Out-Null
 }
 
-function Import-CachedInit {
+function Update-CachedInit {
     <#
-        Runs a completion/init generator once, caches the script to disk, and
-        dot-sources the cache on every later start. Regenerates if the source
-        executable is newer than the cache. Run  Reset-ProfileCache  to force.
+        Runs a completion/init generator once and caches its output to disk.
+        Regenerates when the command's executable, or any file in DependsOn,
+        is newer than the cache. Returns the cache's path, or nothing if the
+        command isn't installed or the generator failed. Run
+        Reset-ProfileCache  to force.
     #>
     param(
         [Parameter(Mandatory)][string]$Name,
         [Parameter(Mandatory)][string]$Command,
-        [Parameter(Mandatory)][scriptblock]$Generator
+        [Parameter(Mandatory)][scriptblock]$Generator,
+        [string[]]$DependsOn = @()
     )
 
-    if (-not (Get-Command $Command -ErrorAction SilentlyContinue)) { return }
+    $cmd = Get-Command $Command -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $cmd) { return }
 
     $cache = Join-Path $Script:CacheDir "$Name.ps1"
-    $exe   = (Get-Command $Command).Source
-
-    $stale = $true
-    if (Test-Path $cache) {
-        $stale = $false
-        if ($exe -and (Test-Path $exe)) {
-            $stale = (Get-Item $exe).LastWriteTime -gt (Get-Item $cache).LastWriteTime
-        }
+    $stale = -not (Test-Path $cache)
+    if (-not $stale) {
+        $cachedAt = (Get-Item $cache).LastWriteTime
+        $stale = @(@($cmd.Source) + $DependsOn | Where-Object { (Test-Path $_) -and (Get-Item $_).LastWriteTime -gt $cachedAt }).Count -gt 0
     }
 
     if ($stale) {
         try { & $Generator | Out-File -FilePath $cache -Encoding utf8 -Force }
         catch { Write-Verbose "Could not generate init for $Name : $_"; return }
     }
+    $cache
+}
 
-    if (Test-Path $cache) { . $cache }
+function Import-CachedInit {
+    <# Update-CachedInit, then dot-sources the cached script. #>
+    param(
+        [Parameter(Mandatory)][string]$Name,
+        [Parameter(Mandatory)][string]$Command,
+        [Parameter(Mandatory)][scriptblock]$Generator
+    )
+    $cache = Update-CachedInit -Name $Name -Command $Command -Generator $Generator
+    if ($cache) { . $cache }
 }
 
 function Reset-ProfileCache {
@@ -95,7 +116,27 @@ function Reset-ProfileCache {
 if (Get-Command oh-my-posh -ErrorAction SilentlyContinue) {
     # The palette is chosen per render from $env:DEV_TERMINAL_THEME, so
     # switching theme recolours the prompt without re-initialising it.
-    oh-my-posh init pwsh --config (Join-Path $DevTerminalRoot 'prompt\dev.omp.json') | Invoke-Expression
+    #
+    # `oh-my-posh init` is a process start (~60 ms) that prints one line. It
+    # only changes with oh-my-posh, the config and the theme, apart from a
+    # session id that must be unique per shell. So the line is cached (per
+    # theme), and each shell swaps in a fresh id. If the line doesn't look as
+    # expected, or the script it runs has gone from oh-my-posh's own cache,
+    # init runs live instead.
+    $ompConfig = Join-Path $DevTerminalRoot 'prompt\dev.omp.json'
+    $ompLive   = { oh-my-posh init pwsh --config $ompConfig }
+    $ompCache  = Update-CachedInit -Name "oh-my-posh-$env:DEV_TERMINAL_THEME" -Command 'oh-my-posh' -DependsOn $ompConfig -Generator $ompLive
+    $ompInit   = if ($ompCache) { Get-Content $ompCache -Raw }
+    $ompId     = 'POSH_SESSION_ID = "[0-9a-fA-F-]+"'
+    if ($ompInit -match $ompId -and $ompInit -match "& '([^']+\.ps1)'" -and (Test-Path -LiteralPath $Matches[1])) {
+        $ompInit = $ompInit -replace $ompId, "POSH_SESSION_ID = `"$([guid]::NewGuid())`""
+    }
+    else {
+        $ompInit = & $ompLive
+        if ($ompCache) { Remove-Item $ompCache -ErrorAction SilentlyContinue }   # rebuilt next start
+    }
+    $ompInit | Invoke-Expression
+    Remove-Variable ompConfig, ompLive, ompCache, ompInit, ompId
 
     # Transient prompt (collapses finished prompts to a bare "> ") and tooltips
     # (contextual right-hand info when you type "git", "dotnet", "npm", ...) are
@@ -180,32 +221,38 @@ if (Get-Module PSReadLine) {
 
 #region Modules -------------------------------------------------------------
 
-# Terminal-Icons rewrites its preference XML files every time it loads, so two
-# shells starting together (split panes, a restored window) can read a
-# half-written file: "Import-Clixml: Root element is missing" and index
-# errors. A named mutex makes shells load it one at a time.
-$iconsLock = [System.Threading.Mutex]::new($false, 'Local\DevTerminal.TerminalIcons')
-try {
-    # Abandoned: a shell died holding it. The mutex is ours now, so carry on.
-    try { [void]$iconsLock.WaitOne(5000) } catch [System.Threading.AbandonedMutexException] { $null = $_ }
-    Import-Module Terminal-Icons -ErrorAction SilentlyContinue
-}
-finally {
-    # Not held, because the wait timed out: nothing to release.
-    try { $iconsLock.ReleaseMutex() } catch [System.ApplicationException] { $null = $_ }
-    $iconsLock.Dispose()
-    Remove-Variable iconsLock
-}
+# Terminal-Icons (file-type glyphs for Get-ChildItem) and PSFzf (Ctrl+t file
+# picker, Ctrl+r history picker, fzf tab completion for git) take ~250 ms each
+# to import, and neither is needed to draw the first prompt. So they load the
+# first time the shell is idle, usually while you type your first command.
+# The action runs in its own scope: hence -Global, and Get-Command rather
+# than Get-Module to see what loaded.
+$null = Register-EngineEvent -SourceIdentifier PowerShell.OnIdle -MaxTriggerCount 1 -Action {
+    # Terminal-Icons rewrites its preference XML files every time it loads, so
+    # two shells starting together (split panes, a restored window) can read a
+    # half-written file: "Import-Clixml: Root element is missing" and index
+    # errors. A named mutex makes shells load it one at a time.
+    $iconsLock = [System.Threading.Mutex]::new($false, 'Local\DevTerminal.TerminalIcons')
+    try {
+        # Abandoned: a shell died holding it. The mutex is ours now, so carry on.
+        try { [void]$iconsLock.WaitOne(5000) } catch [System.Threading.AbandonedMutexException] { $null = $_ }
+        Import-Module Terminal-Icons -Global -ErrorAction SilentlyContinue
+    }
+    finally {
+        # Not held, because the wait timed out: nothing to release.
+        try { $iconsLock.ReleaseMutex() } catch [System.ApplicationException] { $null = $_ }
+        $iconsLock.Dispose()
+    }
 
-# PSFzf: ctrl+t = file picker, ctrl+r = history picker
-Import-Module PSFzf -ErrorAction SilentlyContinue
-if (Get-Module PSFzf) {
-    Set-PsFzfOption -PSReadlineChordProvider 'Ctrl+t' `
-                    -PSReadlineChordReverseHistory 'Ctrl+r' `
-                    -TabExpansion
-    if (Get-Command fd -ErrorAction SilentlyContinue) {
-        $env:FZF_DEFAULT_COMMAND = 'fd --type f --hidden --follow --exclude .git --exclude node_modules --exclude bin --exclude obj'
-        $env:FZF_CTRL_T_COMMAND  = $env:FZF_DEFAULT_COMMAND
+    Import-Module PSFzf -Global -ErrorAction SilentlyContinue
+    if (Get-Command Set-PsFzfOption -ErrorAction SilentlyContinue) {
+        Set-PsFzfOption -PSReadlineChordProvider 'Ctrl+t' `
+                        -PSReadlineChordReverseHistory 'Ctrl+r' `
+                        -TabExpansion
+        if (Get-Command fd -ErrorAction SilentlyContinue) {
+            $env:FZF_DEFAULT_COMMAND = 'fd --type f --hidden --follow --exclude .git --exclude node_modules --exclude bin --exclude obj'
+            $env:FZF_CTRL_T_COMMAND  = $env:FZF_DEFAULT_COMMAND
+        }
     }
 }
 
@@ -452,26 +499,9 @@ function reload   { . $PROFILE.CurrentUserCurrentHost; Write-Host 'profile reloa
 function poshconf { & $env:EDITOR.Split(' ')[0] (Join-Path $DevTerminalRoot 'prompt\dev.omp.json') }
 function wtconf   { & $env:EDITOR.Split(' ')[0] (Get-TerminalSettingsPath) }
 
-function theme {
-    <#
-    .SYNOPSIS
-        Switch theme, glow and background: `theme vaporwave`, `theme -Glow On`,
-        `theme outrun -Background Static`. With no arguments, shows the current
-        settings. Loads lib\DevTerminal.psm1 on first use, so it costs nothing
-        at startup.
-    #>
-    [CmdletBinding()]
-    param(
-        [Parameter(Position = 0)]
-        [ArgumentCompleter({ param($c, $p, $word) Get-DTThemeName | Where-Object { $_ -like "$word*" } })]
-        [string]$Name,
-        [ValidateSet('On', 'Off')][string]$Glow,
-        [ValidateSet('Animated', 'Static', 'None')][string]$Background,
-        [ValidateRange(0.0, 1.0)][Nullable[double]]$Opacity
-    )
-    Import-Module (Join-Path $DevTerminalRoot 'lib\DevTerminal.psm1') -Global
-    Set-TerminalTheme @PSBoundParameters
-}
+# `theme vaporwave`, `theme -Glow On`, `theme outrun -Background Static`; no
+# arguments shows the current settings. Autoloads lib\DevTerminal (see above).
+Set-Alias theme Set-TerminalTheme
 
 function Get-Port {
     <# Show what is listening on a port -- the "port 3000 is in use" fixer. #>

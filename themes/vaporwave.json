@@ -83,6 +83,7 @@
     "border": "#8B7AAE"
   },
   "bat": "Dracula",
+  "shadow": { "color": "#090512", "opacity": 0.75 },
   "background": {
     "animated": "backgrounds/vaporwave.gif",
     "static": "backgrounds/vaporwave.png",

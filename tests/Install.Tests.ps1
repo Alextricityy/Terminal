@@ -5,7 +5,7 @@
 
 BeforeAll {
     $script:Root = Split-Path -Parent $PSScriptRoot
-    Import-Module (Join-Path $Root 'lib\DevTerminal.psm1') -Force
+    Import-Module (Join-Path $Root 'lib\DevTerminal') -Force
 }
 
 Describe 'Install-DTProfile' {
@@ -94,5 +94,25 @@ Describe 'Set-TerminalTheme' {
     }
     It 'reports the current settings with no arguments' {
         (Set-TerminalTheme).Theme | Should -Be 'Outrun'
+    }
+}
+
+Describe 'Relaunching in PowerShell 7' {
+    BeforeAll { . (Join-Path $Root 'lib\Relaunch.ps1') }
+
+    It 'forwards present switches by name, values as name + value, and drops absent switches' {
+        $bound = [ordered]@{
+            WhatIfOnly = [switch]$true
+            SkipTools  = [switch]$false
+            Theme      = 'Vaporwave'
+            Opacity    = 0.4
+        }
+        ConvertTo-DTArgumentList $bound | Should -Be @('-WhatIfOnly', '-Theme', 'Vaporwave', '-Opacity', '0.4')
+    }
+    It 'forwards nothing when nothing was passed' {
+        @(ConvertTo-DTArgumentList @{}) | Should -HaveCount 0
+    }
+    It 'finds this PowerShell as a 7.4+ pwsh' {
+        Find-DTPwsh | Should -Not -BeNullOrEmpty
     }
 }

@@ -31,7 +31,7 @@ jobs:
         shell: powershell
         run: |
           $failed = $false
-          foreach ($f in 'Install-DevTerminal.ps1', 'Set-TerminalTheme.ps1') {
+          foreach ($f in 'Install-DevTerminal.ps1', 'Set-TerminalTheme.ps1', 'lib/Relaunch.ps1') {
             $errors = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f).Path, [ref]$null, [ref]$errors)
             if ($errors) { $failed = $true; $errors | ForEach-Object { Write-Host "::error file=$f,line=$($_.Extent.StartLineNumber)::$($_.Message)" } }

@@ -83,6 +83,7 @@
     "border": "#9484BC"
   },
   "bat": "Dracula",
+  "shadow": { "color": "#090512", "opacity": 0.75 },
   "background": {
     "animated": "backgrounds/outrun.gif",
     "static": "backgrounds/outrun.png",

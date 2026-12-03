@@ -1,7 +1,4 @@
-// Text shadow only, so text stays readable over bright background art. See neon.hlsli.
-#include "neon.hlsli"
-
-float4 main(float4 pos : SV_POSITION, float2 tex : TEXCOORD) : SV_TARGET
-{
-    return Neon(tex, false);
-}
+// Settings written before shaders were per theme point here; Set-TerminalTheme
+// and the installer now write terminal/<theme>-shadow.hlsl. Kept so those
+// settings still load. See tools/Build-Themes.ps1.
+#include "outrun-shadow.hlsl"

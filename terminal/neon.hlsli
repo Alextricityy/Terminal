@@ -1,9 +1,11 @@
 // Shared code for the kit's Windows Terminal pixel shaders.
 //
-//   shadow.hlsl  text shadow only. Used whenever a background image is on.
-//   glow.hlsl    text shadow plus the neon glow. Used when glow is on.
+//   <theme>-shadow.hlsl  text shadow only. Used whenever a background image is on.
+//   <theme>-glow.hlsl    text shadow plus the neon glow. Used when glow is on.
 //
-// Terminal loads one of them through a profile's
+// tools/Build-Themes.ps1 generates those from themes/<theme>.json: each
+// defines the theme's SHADOW_COLOR and SHADOW_OPACITY, then includes this
+// file. Terminal loads one of them through a profile's
 // "experimental.pixelShaderPath", which Set-TerminalTheme sets. The shader
 // runs over every rendered frame of the text layer. It does not read Time,
 // so Terminal only redraws when the content changes: there is no idle GPU
@@ -16,8 +18,9 @@
 // over the sun, while the art shows at full strength everywhere else. The
 // band's sampling area is wider than it is tall, so it follows lines of
 // text and bridges the gaps between words instead of outlining each letter.
-// tools/Test-Contrast.ps1 reads SHADOW_OPACITY and SHADOW_COLOR from this
-// file and checks every colour over the shadowed art.
+// Its colour and strength are the theme's "shadow", which
+// tools/Test-Contrast.ps1 also reads to check every colour over the
+// shadowed art.
 //
 // THE GLOW is like the Vaporwave '95 VS Code glow: only coloured text glows.
 // Plain text in the foreground colour stays crisp, because a halo around
@@ -45,8 +48,11 @@ cbuffer PixelShaderSettings {
 
 // ---- tunables --------------------------------------------------------------
 
-#define SHADOW_OPACITY 0.75                        // darkness of the band behind text
-#define SHADOW_COLOR   float3(0.035, 0.020, 0.070) // near-black violet
+// From the theme (see the top of this file): the band's colour and darkness.
+#if !defined(SHADOW_COLOR) || !defined(SHADOW_OPACITY)
+#error Define SHADOW_COLOR and SHADOW_OPACITY before including neon.hlsli: compile a generated <theme>-*.hlsl, not this file.
+#endif
+
 #define SHADOW_REACH   float2(20.0, 9.0)  // how far the band reaches past text, in DIPs: across, up/down
 #define SHADOW_FILL    0.14   // weighted share of the area that is text at which the band is full
 
@@ -85,7 +91,7 @@ float TextCoverage(float2 uv, float2 reachPx)
     for (int i = 0; i < SHADOW_TAPS; i++)
     {
         float2 o = VogelTap(i, SHADOW_TAPS, w) * reachUV;
-        sum   += shaderTexture.Sample(samplerState, uv + o).a * w;
+        sum   += shaderTexture.SampleLevel(samplerState, uv + o, 0).a * w;   // Level: called in a branch
         total += w;
     }
     return sum / total;
@@ -118,7 +124,7 @@ float4 Halo(float2 uv, float radiusPx, const int taps)
     for (int i = 0; i < taps; i++)
     {
         float2 o = VogelTap(i, taps, w) * radiusUV;
-        sum   += GlowSource(shaderTexture.Sample(samplerState, uv + o)) * w;
+        sum   += GlowSource(shaderTexture.SampleLevel(samplerState, uv + o, 0)) * w;   // Level: called in a branch
         total += w;
     }
     return sum / total;
@@ -156,27 +162,42 @@ float4 Neon(float2 tex, const bool glowOn)
     float  scale = max(Scale, 1.0);
 
     // Shadow: a premultiplied dark band, with the text composited over it.
-    float  cover  = TextCoverage(tex, SHADOW_REACH * scale);
-    float  shadow = SHADOW_OPACITY * smoothstep(0.0, SHADOW_FILL, cover);
-    color.rgb += SHADOW_COLOR * shadow * (1.0 - color.a);
-    color.a   += shadow * (1.0 - color.a);
+    // It goes *under* the pixel (scaled by 1 - color.a), so where the layer
+    // is already opaque it can't show: on text, on coloured cells, and on
+    // every pixel of a profile without a background image. Skipping it there
+    // saves its 48 samples and changes the result by less than half an 8-bit
+    // step (at most SHADOW_OPACITY * 0.001).
+    [branch]
+    if (color.a < 0.999)
+    {
+        float cover  = TextCoverage(tex, SHADOW_REACH * scale);
+        float shadow = SHADOW_OPACITY * smoothstep(0.0, SHADOW_FILL, cover);
+        color.rgb += SHADOW_COLOR * shadow * (1.0 - color.a);
+        color.a   += shadow * (1.0 - color.a);
+    }
 
     if (!glowOn)
         return color;
-
-    float4 halo = Halo(tex, GLOW_RADIUS * scale, GLOW_TAPS);
-    float3 glow = halo.rgb * GLOW_STRENGTH;
-
-    // Inside a filled coloured block (a prompt segment, a selection) nearly
-    // the whole neighbourhood glows; fade the glow out there.
-    glow *= 1.0 - smoothstep(FILL_LOW, FILL_HIGH, halo.a);
 
     // Only around glyphs, never on them: a halo laid over a letter or icon
     // blurs it. At this faint strength the halo can touch a glyph without
     // costing sharpness (measured: same edge contrast as no glow). A brighter
     // glow needs GLOW_GAP > 0, which keeps a thin dark gap around strokes and
-    // inside letters' counters (the holes in A, D, e).
-    glow *= 1.0 - NearInk(tex, GLOW_GAP * scale);
+    // inside letters' counters (the holes in A, D, e). On a glyph there's no
+    // glow, so the halo's 24 samples are skipped: what's left out is at most
+    // GLOW_STRENGTH * 0.0005, under half an 8-bit step.
+    float  outside = 1.0 - NearInk(tex, GLOW_GAP * scale);
+    float3 glow    = 0.0;
+    [branch]
+    if (outside >= 0.0005)
+    {
+        float4 halo = Halo(tex, GLOW_RADIUS * scale, GLOW_TAPS);
+        glow = halo.rgb * GLOW_STRENGTH * outside;
+
+        // Inside a filled coloured block (a prompt segment, a selection) nearly
+        // the whole neighbourhood glows; fade the glow out there.
+        glow *= 1.0 - smoothstep(FILL_LOW, FILL_HIGH, halo.a);
+    }
 
     // Screen blend. Alpha rises with the glow, so the halo also shows over a
     // background image (the output stays valid premultiplied colour).

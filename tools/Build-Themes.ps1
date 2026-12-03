@@ -1,21 +1,24 @@
 #Requires -Version 7.4
 <#
 .SYNOPSIS
-    Regenerates the colours in prompt/dev.omp.json from themes/*.json.
+    Regenerates the files that carry theme colours but can't read themes/*.json.
 
 .DESCRIPTION
     themes/*.json is the single source of truth for every colour. Most
     consumers read it directly: the settings merge (Windows Terminal schemes)
-    and the profile (PSReadLine and fzf). oh-my-posh can't import another
-    file, so this script writes each theme's "prompt" palette into
-    dev.omp.json:
+    and the profile (PSReadLine, fzf, bat). Two can't import another file, so
+    this script writes the colours into them:
 
-      palettes.list.<theme>   one palette per theme
-      palettes.template       picks the list entry named by $env:DEV_TERMINAL_THEME
-      palette                 the Outrun palette, as a fallback
+      prompt/dev.omp.json             oh-my-posh: each theme's "prompt" palette
+          palettes.list.<theme>       one palette per theme
+          palettes.template           picks the entry named by $env:DEV_TERMINAL_THEME
+          palette                     the default theme's palette, as a fallback
 
-    Run it after changing a theme's prompt colours. With -Check it changes
-    nothing and fails if dev.omp.json is out of date (CI uses this).
+      terminal/<theme>-shadow.hlsl    pixel shaders: the theme's "shadow" colour
+      terminal/<theme>-glow.hlsl      and opacity, then the shared neon.hlsli
+
+    Run it after changing a theme. With -Check it changes nothing and fails if
+    any generated file is out of date (a test does this).
 
 .EXAMPLE
     ./tools/Build-Themes.ps1
@@ -27,25 +30,33 @@
 param([switch]$Check)
 
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot '..\lib\DevTerminal.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..\lib\DevTerminal') -Force
 
-$ompPath = Join-Path (Get-DTRoot) 'prompt\dev.omp.json'
-$ompText = (Get-Content $ompPath -Raw) -replace "`r`n", "`n"
+$root   = Get-DTRoot
+$themes = Resolve-DTThemeSet
+
+# Generated files: path -> the text they should have.
+$outputs = [ordered]@{}
+
+#region prompt/dev.omp.json ---------------------------------------------------
+
+$ompPath = Join-Path $root 'prompt\dev.omp.json'
 $omp = Read-DTJson $ompPath
 
 # Every theme must define the same palette keys, and they must cover every
 # p:<key> the prompt uses.
-$used = [regex]::Matches($ompText, '"p:([a-z]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+$used = [regex]::Matches((Get-Content $ompPath -Raw), '"p:([a-z]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
 
 $list = [ordered]@{}
-foreach ($name in Get-DTThemeName) {
-    $palette = (Resolve-DTTheme $name).Data.prompt
+foreach ($id in $themes.Keys) {
+    $palette = $themes[$id].Data.prompt
     $missing = $used | Where-Object { -not $palette.Contains($_) }
-    if ($missing) { throw "themes/$name.json prompt palette is missing: $($missing -join ', ')" }
-    $list[$name] = $palette
+    if ($missing) { throw "themes/$id.json prompt palette is missing: $($missing -join ', ')" }
+    $list[$id] = $palette
 }
 
-$fallback = if ($list.Contains('outrun')) { 'outrun' } else { @($list.Keys)[0] }
+$fallback = Get-DTDefaultTheme
+if (-not $list.Contains($fallback)) { $fallback = @($list.Keys)[0] }
 
 # Rebuild the document with the palette keys in a fixed place (after
 # shell_integration), so the file diffs cleanly.
@@ -61,13 +72,53 @@ foreach ($k in $omp.PSBase.Keys) {
         }
     }
 }
+$outputs[$ompPath] = ConvertTo-DTJsonText $new
 
-if ((ConvertTo-DTJsonText $new) -eq $ompText) {
-    Write-Host 'prompt/dev.omp.json is up to date.' -ForegroundColor Green
+#endregion
+
+#region terminal/<theme>-*.hlsl -----------------------------------------------
+
+$inv = [cultureinfo]::InvariantCulture
+foreach ($id in $themes.Keys) {
+    $shadow = $themes[$id].Data.shadow
+    if ($shadow.color -notmatch '^#([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})$') {
+        throw "themes/$id.json shadow.color must be #RRGGBB, not '$($shadow.color)'."
+    }
+    $rgb = (1..3 | ForEach-Object { ([Convert]::ToInt32($Matches[$_], 16) / 255).ToString('0.000000', $inv) }) -join ', '
+    $opacity = ([double]$shadow.opacity).ToString('0.0##', $inv)
+
+    foreach ($kind in 'shadow', 'glow') {
+        $what = if ($kind -eq 'glow') { 'Text shadow plus the neon glow' } else { 'Text shadow only, so text stays readable over bright background art' }
+        $outputs[$themes[$id].Shaders[$kind]] = @"
+// $what, in the $id theme's colours. See neon.hlsli.
+// Generated from themes/$id.json by tools/Build-Themes.ps1: edit that, not this file.
+#define SHADOW_COLOR   float3($rgb) // $($shadow.color)
+#define SHADOW_OPACITY $opacity
+#include "neon.hlsli"
+
+float4 main(float4 pos : SV_POSITION, float2 tex : TEXCOORD) : SV_TARGET
+{
+    return Neon(tex, $(($kind -eq 'glow').ToString().ToLowerInvariant()));
+}
+
+"@ -replace "`r`n", "`n"
+    }
+}
+
+#endregion
+
+$stale = @($outputs.Keys | Where-Object {
+    $current = if (Test-Path $_) { (Get-Content $_ -Raw) -replace "`r`n", "`n" } else { $null }
+    $current -ne $outputs[$_]
+})
+$names = $stale | ForEach-Object { [IO.Path]::GetRelativePath($root, $_) -replace '\\', '/' }
+
+if (-not $stale) {
+    Write-Host 'Generated theme files are up to date.' -ForegroundColor Green
     return
 }
 if ($Check) {
-    throw 'prompt/dev.omp.json is out of date with themes/*.json. Run ./tools/Build-Themes.ps1 and commit the result.'
+    throw "Out of date with themes/*.json: $($names -join ', '). Run ./tools/Build-Themes.ps1 and commit the result."
 }
-Write-DTJson -Path $ompPath -Data $new
-Write-Host "Updated prompt/dev.omp.json ($($list.Count) palettes)." -ForegroundColor Green
+foreach ($path in $stale) { Write-DTText -Path $path -Text $outputs[$path] }
+Write-Host "Updated $($names -join ', ')." -ForegroundColor Green

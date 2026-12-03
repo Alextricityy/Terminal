@@ -1,7 +1,7 @@
 {
   "$help": "https://aka.ms/terminal-documentation",
   "$schema": "https://aka.ms/terminal-profiles-schema",
-  "$comment": "Merged into Windows Terminal's settings.json by lib/DevTerminal.psm1 (Merge-TerminalSettings), not copied. Values starting with @ are resolved during the merge: @main/@admin/@night = the active theme's schemes, @background = the active theme's background, @devdir = ~/source if it exists, @vsdevshell = the newest Visual Studio install, @vs/@wsl = those profiles' names.",
+  "$comment": "Merged into Windows Terminal's settings.json by lib/DevTerminal (Merge-TerminalSettings), not copied. Values starting with @ are resolved during the merge (the module's $script:Placeholders lists them; any other @ value is an error): @main/@admin/@night = the active theme's schemes, @background = the active theme's background, @devdir = ~/source if it exists, @vsdevshell = the newest Visual Studio install, @vs/@wsl = those profiles' names.",
   "defaultProfile": "{574e775e-4f2a-5b96-ac1e-a2962a402336}",
   "startupActions": "new-tab --profile \"PowerShell\" ; split-pane --profile \"PowerShell\" --size 0.35 --vertical",
   "launchMode": "maximized",

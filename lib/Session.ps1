@@ -2,7 +2,7 @@
     Theme state and per-session colours.
 
     Dot-sourced by profile/profile.ps1 on every shell start, and by
-    lib/DevTerminal.psm1. It runs at startup, so keep it cheap: no module
+    lib/DevTerminal. It runs at startup, so keep it cheap: no module
     imports and no external processes.
 
     Must stay Windows PowerShell 5.1-compatible syntax (it is parsed, though
@@ -13,6 +13,8 @@ $script:DTRoot = Split-Path -Parent $PSScriptRoot
 $script:DTDefaultTheme = 'outrun'
 
 function Get-DTRoot { $script:DTRoot }
+
+function Get-DTDefaultTheme { $script:DTDefaultTheme }   # for a new install, and the prompt's fallback palette
 
 function Get-DTStatePath {
     Join-Path $env:LOCALAPPDATA 'dev-terminal\state.json'
@@ -103,7 +105,7 @@ function Set-DTSessionColors {
     $env:FZF_DEFAULT_OPTS = Get-DTFzfOptions $theme
     $env:BAT_THEME = $theme.bat
 
-    # Get-Command, not Get-Module: when this runs inside DevTerminal.psm1,
+    # Get-Command, not Get-Module: when this runs inside the DevTerminal module,
     # Get-Module only sees that module's own imports, not the global PSReadLine.
     if (Get-Command Set-PSReadLineOption -ErrorAction SilentlyContinue) {
         $colors = @{}

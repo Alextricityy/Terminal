@@ -40,14 +40,15 @@ param(
 $ErrorActionPreference = 'Stop'
 
 if ($PSVersionTable.PSVersion -lt [version]'7.4') {
-    if (-not (Get-Command pwsh -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'lib\Relaunch.ps1')
+    $pwsh = Find-DTPwsh
+    if (-not $pwsh) {
         throw 'Needs PowerShell 7.4+. Run Install-DevTerminal.ps1 first, or: winget install Microsoft.PowerShell'
     }
-    $fwd = @()
-    foreach ($k in $PSBoundParameters.Keys) { $fwd += "-$k"; $fwd += "$($PSBoundParameters[$k])" }
-    & pwsh -NoLogo -NoProfile -File $PSCommandPath @fwd
+    $forward = ConvertTo-DTArgumentList $PSBoundParameters
+    & $pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath @forward
     exit $LASTEXITCODE
 }
 
-Import-Module (Join-Path $PSScriptRoot 'lib\DevTerminal.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'lib\DevTerminal') -Force
 Set-TerminalTheme @PSBoundParameters
