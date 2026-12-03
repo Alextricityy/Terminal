@@ -83,7 +83,10 @@ frame it draws. The shared code is [`terminal/neon.hlsli`](terminal/neon.hlsli).
 shader lays a soft dark band, so every colour stays readable even over the sun, while the art
 shows at full strength everywhere else. The band follows whole lines and bridges the gaps
 between words rather than outlining each letter. It's on whenever a background image is:
-`terminal/shadow.hlsl` with the glow off, `terminal/glow.hlsl` with it on.
+`terminal/<theme>-shadow.hlsl` with the glow off, `terminal/<theme>-glow.hlsl` with it on.
+The band's colour and darkness are the theme's `shadow` in `themes/<name>.json`;
+`.\tools\Build-Themes.ps1` writes them into those two files, because a shader can't read
+JSON.
 
 **The glow** (`theme -Glow On`) adds a faint neon halo to coloured text, like Vaporwave '95's
 glow in VS Code:
@@ -98,8 +101,9 @@ glow in VS Code:
   contrast).
 
 Neither animates, so Terminal only redraws when the text changes and there's no idle GPU
-cost. Tune them with the constants at the top of `neon.hlsli` (shadow strength and reach,
-glow strength, radius, saturation cut-off). Terminal compiles the shader when a window
+cost. Both skip their sampling wherever it can't change the pixel (the shadow under text,
+the halo on glyphs). Tune them with the constants at the top of `neon.hlsli` (shadow reach,
+glow strength, radius, saturation cut-off) and the theme's `shadow`. Terminal compiles the shader when a window
 opens, so open a new window to see an edit.
 
 ### Backgrounds
@@ -120,7 +124,7 @@ GPU/driver combinations: if Terminal becomes unstable, rule that out first.
 
 Every terminal colour is checked against what is really behind it: the brightest area of the
 artwork (the sun), composited over the scheme background at the theme's opacity, then
-darkened by the text shadow (its strength is read from `neon.hlsli`). Checking against the
+darkened by the text shadow (the theme's `shadow`). Checking against the
 flat background would be optimistic, because text that crosses the sun still has to be
 readable. Foreground and ANSI colours reach WCAG AA for normal text (4.5:1). The
 exceptions reach AA for large text (3:1): the accents (Outrun's red, blue and purple;
@@ -253,15 +257,22 @@ the shortcuts work. Use the full cmdlet names if you need them.
 **Utilities**: `which` `touch` `grep` (ripgrep) `reload`
 - `prof` / `poshconf` / `wtconf`: edit the profile / prompt / Terminal settings
 - `Get-Port 3000` / `killport 3000`: the "port already in use" fixer
-- `Reset-ProfileCache`: clears cached completion scripts
+- `Reset-ProfileCache`: clears the cached init and completion scripts (do this if the
+  prompt misbehaves after an oh-my-posh upgrade)
 - `Get-ProfileLoadTime`: measures cold start in ms
 
 ## Startup performance
 
-The profile caches expensive init scripts (`gh` and `pnpm` completions, `zoxide`) in
-`%LOCALAPPDATA%\pwsh-profile-cache` and regenerates them only when the executable changes.
-posh-git loads lazily behind a `git` function wrapper. The `theme` command loads its module
-on first use.
+The profile caches expensive init scripts (`oh-my-posh init`, `gh` and `pnpm` completions,
+`zoxide`) in `%LOCALAPPDATA%\pwsh-profile-cache` and regenerates them only when the
+executable (or, for oh-my-posh, `dev.omp.json`) changes. Terminal-Icons and PSFzf load the
+first time the shell is idle, usually while you type your first command, so they don't
+hold up the first prompt. posh-git loads lazily behind a `git` function wrapper, and
+`theme`'s module (`lib\DevTerminal`) loads itself on first use.
+
+The prompt caches the .NET SDK and Node versions per folder (an hour for .NET, two minutes
+for Node), so it doesn't run `dotnet --version` on every Enter. After `nvm use`, the
+version shown catches up within two minutes.
 
 ```powershell
 $env:PROFILE_TIMING = '1'   # prints load time on every start
@@ -302,12 +313,13 @@ background image). The shader needs Terminal's default (Direct3D) renderer.
 ```
 Install-DevTerminal.ps1   installer (stages 1-4)
 Set-TerminalTheme.ps1     theme switcher for any shell
-lib/                      DevTerminal.psm1 (install, settings merge, theme switching)
+lib/                      DevTerminal/ (module: install, settings merge, theme switching)
                           Session.ps1 (theme state + per-shell colours, loaded at startup)
+                          Relaunch.ps1 (re-running the root scripts in pwsh 7.4+)
 profile/profile.ps1       the PowerShell profile
 prompt/dev.omp.json       oh-my-posh config; palettes generated from themes/
 terminal/settings.json    what gets merged into Terminal's settings.json
-terminal/*.hlsl[i]        the pixel shaders: text shadow, glow (neon.hlsli is shared)
+terminal/*.hlsl[i]        the pixel shaders: neon.hlsli, plus generated <theme>-shadow/-glow
 themes/*.json             every colour, per theme: the single source of truth
 themes/backgrounds/       artwork
 tools/                    Build-Themes, Test-Contrast, Test-Shader, backgrounds/
@@ -315,9 +327,10 @@ tests/                    Pester tests
 ```
 
 **Every colour lives in `themes/<name>.json`**: the three Terminal schemes, the prompt
-palette, PSReadLine syntax colours, fzf colours and the background. The settings merge and
-the profile read them directly. oh-my-posh can't import a file, so after changing a theme's
-`prompt` colours run `.\tools\Build-Themes.ps1` to regenerate the palettes in `dev.omp.json`.
+palette, PSReadLine syntax colours, fzf colours, bat's theme, the text shadow and the
+background. The settings merge and the profile read them directly. oh-my-posh and the
+shaders can't import a file, so after changing a theme run `.\tools\Build-Themes.ps1` to
+regenerate the palettes in `dev.omp.json` and the theme's `terminal/<theme>-*.hlsl`.
 
 **Adding a theme**: copy `themes/vaporwave.json`, change the colours, add artwork to
 `themes/backgrounds/`, run `.\tools\Build-Themes.ps1`, then `.\tools\Test-Contrast.ps1 <name>`
@@ -329,8 +342,8 @@ until it passes. `theme <name>` picks it up automatically.
 Install-PSResource Pester, PSScriptAnalyzer -Scope CurrentUser   # once
 Invoke-Pester ./tests                     # everything below, plus merge/install tests
 .\tools\Test-Contrast.ps1 -All            # contrast table
-.\tools\Test-Shader.ps1 terminal\glow.hlsl  # compiles a shader with Windows' D3DCompile
-.\tools\Build-Themes.ps1 -Check           # prompt palettes in sync
+.\tools\Test-Shader.ps1 terminal\outrun-glow.hlsl  # compiles a shader with Windows' D3DCompile
+.\tools\Build-Themes.ps1 -Check           # generated palettes and shaders in sync
 ```
 
 The tests never touch your real settings: the end-to-end ones run against a fake

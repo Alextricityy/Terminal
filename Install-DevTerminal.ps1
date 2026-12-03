@@ -69,15 +69,8 @@ $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion -lt [version]'7.4') {
     Write-Host "Running under PowerShell $($PSVersionTable.PSVersion); the rest of the setup needs PowerShell 7.4+." -ForegroundColor Yellow
 
-    $pwsh = $null
-    foreach ($candidate in @((Get-Command pwsh -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1),
-                             "$env:ProgramFiles\PowerShell\7\pwsh.exe")) {
-        if ($candidate -and (Test-Path $candidate)) { $pwsh = $candidate; break }
-    }
-    if ($pwsh) {
-        $version = & $pwsh -NoLogo -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
-        if ([version]$version -lt [version]'7.4') { $pwsh = $null }
-    }
+    . (Join-Path $PSScriptRoot 'lib\Relaunch.ps1')
+    $pwsh = Find-DTPwsh
 
     if (-not $pwsh) {
         if ($WhatIfOnly) {
@@ -90,15 +83,7 @@ if ($PSVersionTable.PSVersion -lt [version]'7.4') {
         if (-not (Test-Path $pwsh)) { throw 'PowerShell 7 did not install. Install it (winget install Microsoft.PowerShell) and re-run this script from pwsh.' }
     }
 
-    # Pass on every argument: switches by name, values as name + value.
-    $forward = @()
-    foreach ($key in $PSBoundParameters.Keys) {
-        $value = $PSBoundParameters[$key]
-        if ($value -is [System.Management.Automation.SwitchParameter]) {
-            if ($value.IsPresent) { $forward += "-$key" }
-        }
-        else { $forward += "-$key"; $forward += "$value" }
-    }
+    $forward = ConvertTo-DTArgumentList $PSBoundParameters
     Write-Host "  continuing in $pwsh" -ForegroundColor Cyan
     & $pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath @forward
     exit $LASTEXITCODE
@@ -106,7 +91,7 @@ if ($PSVersionTable.PSVersion -lt [version]'7.4') {
 
 #endregion
 
-Import-Module (Join-Path $PSScriptRoot 'lib\DevTerminal.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'lib\DevTerminal') -Force
 $dry = [bool]$WhatIfOnly
 
 Write-Host @'

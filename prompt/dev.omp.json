@@ -141,6 +141,10 @@
             "display_mode": "files",
             "home_enabled": false
           },
+          "cache": {
+            "duration": "1h",
+            "strategy": "folder"
+          },
           "template": "  {{ .Full }} "
         },
         {
@@ -158,6 +162,10 @@
             "npm_icon": "  ",
             "yarn_icon": "  ",
             "pnpm_icon": "  "
+          },
+          "cache": {
+            "duration": "2m",
+            "strategy": "folder"
           },
           "template": "  {{ .Full }}{{ if .PackageManagerIcon }}{{ .PackageManagerIcon }}{{ end }} "
         },
@@ -303,6 +311,10 @@
       "properties": {
         "fetch_version": true
       },
+      "cache": {
+        "duration": "2m",
+        "strategy": "folder"
+      },
       "template": "  {{ .Full }} "
     },
     {
@@ -318,6 +330,10 @@
       ],
       "properties": {
         "fetch_version": true
+      },
+      "cache": {
+        "duration": "1h",
+        "strategy": "folder"
       },
       "template": "  {{ .Full }} "
     }

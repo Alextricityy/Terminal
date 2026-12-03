@@ -6,11 +6,13 @@ BeforeDiscovery {
         Where-Object FullName -notmatch '\\(\.git|node_modules)\\' |
         ForEach-Object { @{ Name = $_.FullName.Substring($root.Length + 1); Path = $_.FullName } }
     $script:ThemeNames = Get-ChildItem (Join-Path $root 'themes') -Filter *.json | ForEach-Object { @{ Name = $_.BaseName } }
+    # Every compilable shader (each theme's generated pair, and the old names kept for compatibility).
+    $script:Shaders = Get-ChildItem (Join-Path $root 'terminal') -File | Where-Object Extension -eq '.hlsl' | ForEach-Object Name
 }
 
 BeforeAll {
     $script:Root = Split-Path -Parent $PSScriptRoot
-    Import-Module (Join-Path $Root 'lib\DevTerminal.psm1') -Force
+    Import-Module (Join-Path $Root 'lib\DevTerminal') -Force
 }
 
 Describe 'Scripts' {
@@ -88,6 +90,11 @@ Describe 'Theme <Name>' -ForEach $ThemeNames {
     It 'names a bat theme' {
         $t.bat | Should -Not -BeNullOrEmpty
     }
+    It 'has a text shadow: a #RRGGBB colour and an opacity from 0 to 1' {
+        $t.shadow.color | Should -Match '^#[0-9A-Fa-f]{6}$'
+        $t.shadow.opacity | Should -BeGreaterOrEqual 0
+        $t.shadow.opacity | Should -BeLessOrEqual 1
+    }
     It 'uses #RRGGBB colours throughout' {
         $hex = '^#[0-9A-Fa-f]{6}$'
         foreach ($section in $t.terminal.main, $t.terminal.admin, $t.terminal.night, $t.prompt, $t.syntax, $t.fzf) {
@@ -110,8 +117,8 @@ Describe 'Generated and checked files' {
     It 'every theme meets its contrast requirements' -Skip:(-not $IsWindows) {
         { & (Join-Path $Root 'tools\Test-Contrast.ps1') -All -Strict | Out-Null } | Should -Not -Throw
     }
-    It 'the <_> shader compiles for ps_4_0' -Skip:(-not $IsWindows) -ForEach 'glow', 'shadow' {
-        $r = & (Join-Path $Root 'tools\Test-Shader.ps1') (Join-Path $Root "terminal\$_.hlsl")
+    It 'the <_> shader compiles for ps_4_0' -Skip:(-not $IsWindows) -ForEach $Shaders {
+        $r = & (Join-Path $Root 'tools\Test-Shader.ps1') (Join-Path $Root "terminal\$_")
         $r.Messages | Should -BeNullOrEmpty
         $r.Success | Should -BeTrue
     }

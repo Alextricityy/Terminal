@@ -1,7 +1,7 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
 
 BeforeAll {
-    Import-Module (Join-Path $PSScriptRoot '..\lib\DevTerminal.psm1') -Force
+    Import-Module (Join-Path $PSScriptRoot '..\lib\DevTerminal') -Force
 
     $script:Root = Split-Path -Parent $PSScriptRoot
     $script:Base = Read-DTJson (Join-Path $Root 'terminal\settings.json')
@@ -12,7 +12,7 @@ BeforeAll {
         [pscustomobject]@{ theme = $Theme; glow = $Glow; background = $Background; opacity = $Opacity }
     }
     function New-Context($Vs = $null, $FontFace = $null) {
-        @{ Root = $Root; Themes = $Themes; ShaderPath = (Join-Path $Root 'terminal\glow.hlsl'); ShadowPath = (Join-Path $Root 'terminal\shadow.hlsl'); DevDir = '%USERPROFILE%\source'; VsInstall = $Vs; FontFace = $FontFace }
+        @{ Root = $Root; Themes = $Themes; DevDir = '%USERPROFILE%\source'; VsInstall = $Vs; FontFace = $FontFace }
     }
     function Get-Profile($Settings, $Name) { $Settings.profiles.list | Where-Object { $_.name -eq $Name } }
     function Merge($State = (New-State), $Context = (New-Context), [switch]$ThemeOnly, $From = $User) {
@@ -53,7 +53,15 @@ Describe 'Merge-TerminalSettings' {
             }
         }
         It 'leaves no unresolved @placeholders' {
-            (ConvertTo-DTJsonText $m) | Should -Not -Match '"@(main|admin|night|background|devdir|vsdevshell|vs|wsl)"'
+            (ConvertTo-DTJsonText $m) | Should -Not -Match '"@[a-z]+"'
+        }
+        It 'rejects a placeholder it doesn''t know, or one in the wrong field' {
+            foreach ($field in @{ startingDirectory = '@devdr' }, @{ startingDirectory = '@background' }) {
+                $bad = Read-DTJson (Join-Path $Root 'terminal\settings.json')
+                $bad.profiles.list[0][@($field.Keys)[0]] = @($field.Values)[0]
+                { Merge-TerminalSettings -Settings $User -Base $bad -State (New-State) -Context (New-Context) } |
+                    Should -Throw "*unknown placeholder '$(@($field.Values)[0])' in 'startingDirectory'*"
+            }
         }
         It 'resolves @devdir' { (Get-Profile $m 'PowerShell').startingDirectory | Should -Be '%USERPROFILE%\source' }
         It 'never binds one key twice' {
@@ -121,14 +129,18 @@ Describe 'Merge-TerminalSettings' {
         }
         It 'adds the glow shader to themed profiles when glow is on' {
             $on = Merge -State (New-State outrun $true)
-            (Get-Profile $on 'PowerShell')['experimental.pixelShaderPath'] | Should -BeLike '*terminal\glow.hlsl'
-            (Get-Profile $on 'Ubuntu-24.04')['experimental.pixelShaderPath'] | Should -BeLike '*terminal\glow.hlsl'
+            (Get-Profile $on 'PowerShell')['experimental.pixelShaderPath'] | Should -BeLike '*terminal\outrun-glow.hlsl'
+            (Get-Profile $on 'Ubuntu-24.04')['experimental.pixelShaderPath'] | Should -BeLike '*terminal\outrun-glow.hlsl'
             (Get-Profile $on 'My SSH box').Contains('experimental.pixelShaderPath') | Should -BeFalse
+        }
+        It 'uses the active theme''s shaders, which carry its shadow colour' {
+            (Get-Profile (Merge -State (New-State vaporwave $true)) 'PowerShell')['experimental.pixelShaderPath'] | Should -BeLike '*terminal\vaporwave-glow.hlsl'
+            (Get-Profile (Merge -State (New-State vaporwave)) 'PowerShell')['experimental.pixelShaderPath'] | Should -BeLike '*terminal\vaporwave-shadow.hlsl'
         }
         It 'with glow off, uses the text-shadow shader only where there is a background image' {
             $on  = Merge -State (New-State outrun $true)
             $off = Merge -State (New-State outrun $false) -From $on
-            (Get-Profile $off 'PowerShell')['experimental.pixelShaderPath'] | Should -BeLike '*terminal\shadow.hlsl'
+            (Get-Profile $off 'PowerShell')['experimental.pixelShaderPath'] | Should -BeLike '*terminal\outrun-shadow.hlsl'
             (Get-Profile $off 'PowerShell (Admin)').Contains('experimental.pixelShaderPath') | Should -BeFalse
             (Get-Profile $off 'Ubuntu-24.04').Contains('experimental.pixelShaderPath') | Should -BeFalse
 

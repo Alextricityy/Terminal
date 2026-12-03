@@ -7,9 +7,8 @@
     For the main scheme, which has the background image, colours are checked
     against what is actually behind text: the brightest area of the artwork,
     composited over the scheme background at the theme's opacity, then
-    darkened by the text shadow that terminal/shadow.hlsl and glow.hlsl draw
-    behind text (SHADOW_OPACITY and SHADOW_COLOR, read from
-    terminal/neon.hlsli). Checking against the flat background would be
+    darkened by the text shadow the theme's pixel shaders draw behind text
+    (the theme's "shadow" colour and opacity). Checking against the flat background would be
     optimistic, because text that crosses the sun has to stay readable too.
     "Brightest area" is the brightest 9x9-pixel average, roughly one glyph,
     so a single-pixel star doesn't count but the sun does. The admin and
@@ -35,7 +34,7 @@ param(
     [ValidateRange(0.0, 1.0)][Nullable[double]]$Opacity
 )
 
-Import-Module (Join-Path $PSScriptRoot '..\lib\DevTerminal.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..\lib\DevTerminal') -Force
 
 if (-not ('DevTerminal.ImageStats' -as [type])) {
     # Pure C# over raw bytes: System.Drawing types can't be referenced from
@@ -100,15 +99,6 @@ function Get-Luminance([double[]]$Rgb) {
     0.2126 * $lin[0] + 0.7152 * $lin[1] + 0.0722 * $lin[2]
 }
 
-function Get-DTShadow {
-    # The text shadow's strength and colour, from the shader source.
-    $src = Get-Content (Join-Path (Get-DTRoot) 'terminal\neon.hlsli') -Raw
-    if ($src -notmatch '#define\s+SHADOW_OPACITY\s+([\d.]+)') { throw 'SHADOW_OPACITY not found in terminal/neon.hlsli.' }
-    $opacity = [double]$Matches[1]
-    if ($src -notmatch '#define\s+SHADOW_COLOR\s+float3\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)') { throw 'SHADOW_COLOR not found in terminal/neon.hlsli.' }
-    @{ Opacity = $opacity; Color = [double[]]@(1..3 | ForEach-Object { [double]$Matches[$_] * 255 }) }
-}
-
 function Get-Contrast([double[]]$A, [double[]]$B) {
     $la = Get-Luminance $A; $lb = Get-Luminance $B
     ([Math]::Max($la, $lb) + 0.05) / ([Math]::Min($la, $lb) + 0.05)
@@ -117,7 +107,6 @@ function Get-Contrast([double[]]$A, [double[]]$B) {
 $colorKeys = @('foreground', 'white', 'brightWhite', 'red', 'green', 'yellow', 'blue', 'purple', 'cyan',
                'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightPurple', 'brightCyan')
 
-$shadow = Get-DTShadow
 $names = if ($All -or -not $Theme) { Get-DTThemeName } else { @($Theme) }
 $rows = foreach ($name in $names) {
     $t = Resolve-DTTheme $name
@@ -125,6 +114,7 @@ $rows = foreach ($name in $names) {
     $bg = $t.Data.background
     $image = Join-Path (Get-DTRoot) "themes\$($bg.static -replace '/', '\')"
     $alpha = if ($null -ne $Opacity) { $Opacity } else { [double]$bg.opacity }
+    $shadow = @{ Opacity = [double]$t.Data.shadow.opacity; Color = ConvertFrom-Hex $t.Data.shadow.color }
 
     foreach ($role in 'main', 'admin', 'night') {
         $scheme = $t.Schemes[$role]
