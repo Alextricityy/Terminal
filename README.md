@@ -18,8 +18,8 @@ theme outrun -Background Static
 ## Install
 
 ```powershell
-git clone https://github.com/Alextricityy/dev-terminal.git $HOME\source\dev-terminal
-cd $HOME\source\dev-terminal
+git clone https://github.com/Alextricityy/Terminal.git $HOME\source\Terminal
+cd $HOME\source\Terminal
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 .\Install-DevTerminal.ps1                    # add -WhatIfOnly to preview first
 ```
