@@ -58,16 +58,17 @@ Each theme has three colour schemes, so you can tell at a glance which kind of s
 
 | | Outrun | Vaporwave |
 |---|---|---|
-| **Main** (pwsh, with the background) | `#1A0B2E` night purple | `#19122A` dusk violet |
-| **Admin** (elevated pwsh) | `#33061F` crimson | `#3B0F2E` plum |
-| **Night** (VS devshell, WSL, Node REPL, Windows PowerShell) | `#120726` | `#120C20` |
-| Accents | hot pink `#FF2D95`, cyan `#2EF0FF`, mint `#3EE8B5`, amber `#FFC857` | pink `#FF5CD6`, aqua `#2EF0FF`, sky `#40B4FF`, mint `#3DFFB8`, lemon `#FFE566`, lilac `#B77CFF` |
+| **Main** (pwsh, with the background) | `#1A0B2E` night purple | `#0A0A1F` CRT black |
+| **Admin** (elevated pwsh) | `#33061F` crimson | `#2A0822` plum |
+| **Night** (VS devshell, WSL, Node REPL, Windows PowerShell) | `#120726` | `#07071A` |
+| Accents | hot pink `#FF2D95`, cyan `#2EF0FF`, mint `#3EE8B5`, amber `#FFC857` | magenta `#FF2BD6`, cyan `#14E6FF`, electric blue `#5B8CFF`, mint `#1FFFA0`, lemon `#FFF23A`, pink `#FF8BEA`, violet `#B36BFF` |
 
-**Vaporwave** follows the [Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode)
-VS Code theme: the same hues, and shell syntax highlighting that follows its token colours
-(keywords lilac, strings mint, commands aqua, numbers pink, types lemon, parameters peach).
-The terminal colours are more saturated than the VS Code theme's pastels, so they stand out
-against the bright artwork and give the glow a clear colour to work with.
+**Vaporwave** is a CRT-dark night: near-black, electric cyan and hot magenta, with bright
+pop-art accents (lemon, mint, pink, violet). The art is wireframe mountains, a striped sun and a
+glowing grid, mostly dark, so the bright text stands out against it. Shell syntax highlighting
+follows the [Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode) VS Code theme's
+token roles (keywords violet, strings mint, commands cyan, numbers magenta, types lemon,
+parameters pink), in these brighter colours.
 
 A theme switch updates `settings.json` (Terminal applies it to open windows straight away),
 saves the choice for new shells, and recolours the current shell's prompt, syntax
@@ -109,7 +110,8 @@ opens, so open a new window to see an edit.
 
 ### Backgrounds
 
-The art is 960×540 and loops seamlessly over 40 frames: the grid moves by exactly one line
+Outrun's art is 960×540 and Vaporwave's 1280×720 (thin wireframe lines need the extra
+pixels). Both loop seamlessly over 40 frames: the grid moves by exactly one line
 spacing per loop, so the last frame flows into the first with no jump. Only the main pwsh
 profile has a background. The whole point of the separate admin and night schemes is that
 those shells look different at a glance.
@@ -373,7 +375,7 @@ glow included), and closes it.
 
 ## Credits
 
-- Vaporwave colours after the [Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode) VS Code theme.
+- Vaporwave's syntax colours follow the [Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode) VS Code theme.
 - [Oh My Posh](https://ohmyposh.dev), [Nerd Fonts](https://www.nerdfonts.com) and the [Windows Terminal](https://github.com/microsoft/terminal) docs:
   [custom prompt setup](https://learn.microsoft.com/en-us/windows/terminal/tutorials/custom-prompt-setup),
   [settings schema](https://github.com/microsoft/terminal/blob/main/doc/cascadia/profiles.schema.json),
