@@ -33,7 +33,7 @@
       "font": {
         "face": "CaskaydiaCove NF",
         "size": 11,
-        "weight": "normal",
+        "weight": "semi-bold",
         "features": { "calt": 1, "liga": 1, "ss01": 1 }
       },
       "colorScheme": "@main",

@@ -4,9 +4,10 @@
     Captures a README screenshot of Windows Terminal with the current theme.
 
 .DESCRIPTION
-    Opens a new Terminal window on the "PowerShell" profile, runs Demo.ps1 in
-    it (with the real profile, so the prompt renders), sizes it to 1500x860,
-    captures it, and closes it.
+    Opens a new Terminal window on the "PowerShell" profile (or -TerminalProfile), runs
+    Demo.ps1 in it (with the real profile, so the prompt renders), sizes it to
+    1500x860, captures it, and closes it. With -NoDemo the window runs the
+    profile's own command line instead, for a profile that runs its own demo.
 
     PrintWindow(PW_RENDERFULLCONTENT) captures the window's own pixels,
     including the background image and the glow shader, so nothing else on
@@ -22,6 +23,8 @@
 param(
     [Parameter(Mandatory)][string]$Out,
     [string]$Demo = (Join-Path $PSScriptRoot 'Demo.ps1'),
+    [string]$TerminalProfile = 'PowerShell',
+    [switch]$NoDemo,
     [int]$Width = 1500,
     [int]$Height = 860,
     [int]$Wait = 6
@@ -54,9 +57,12 @@ function Set-Size($h) {
 }
 
 $title = 'dev-terminal'
-$demoPath = (Resolve-Path $Demo).Path
-Start-Process wt.exe -ArgumentList @('-w', 'new', 'new-tab', '-p', 'PowerShell', '--title', $title, '--suppressApplicationTitle',
-    'pwsh.exe', '-NoLogo', '-NoExit', '-Command', ". '$demoPath'")
+$wtArgs = @('-w', 'new', 'new-tab', '-p', $TerminalProfile, '--title', $title, '--suppressApplicationTitle')
+if (-not $NoDemo) {
+    $demoPath = (Resolve-Path $Demo).Path
+    $wtArgs += 'pwsh.exe', '-NoLogo', '-NoExit', '-Command', ". '$demoPath'"
+}
+Start-Process wt.exe -ArgumentList $wtArgs
 
 $h = [IntPtr]::Zero
 for ($i = 0; $i -lt 40 -and $h -eq [IntPtr]::Zero; $i++) {
