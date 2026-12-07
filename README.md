@@ -112,7 +112,7 @@ JSON.
 **The glow** (`theme -Glow On`) adds neon light around coloured text:
 
 - Only saturated colours glow. Plain text in the foreground colour stays crisp, because a
-  halo around every character smears it. Neon pink, aqua and mint glow; near-whites and
+  halo around every character smears it. Magenta, cyan, amber and mint glow; near-whites and
   greys barely do.
 - Two layers: a tight halo that hugs the strokes, and a wide, faint bloom around it. The
   glow's colour is pushed towards the pure hue, so it reads as coloured light, not a pale
