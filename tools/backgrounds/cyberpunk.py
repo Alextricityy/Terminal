@@ -12,10 +12,11 @@ twinkle) completes a whole number of cycles, so the frame after the last
 would be identical to the first.
 
 The scene is drawn, then graded (see grade()) so nothing is brighter than
-MAX_LUMINANCE. Terminal shows it at full opacity; text stays readable over
-the sun because the terminal shader draws a dark shadow behind text
-(terminal/neon.hlsli). tools/Test-Contrast.ps1 checks every text colour
-against the brightest area of the result.
+MAX_LUMINANCE. Terminal shows it at the theme's background opacity
+(themes/cyberpunk.json), blended over the near-black scheme background, and
+the terminal shader draws a dark shadow behind text (terminal/neon.hlsli).
+tools/Test-Contrast.ps1 checks every text colour against the brightest area
+of the result.
 
     python -m pip install -r tools/backgrounds/requirements.txt
     python tools/backgrounds/cyberpunk.py
