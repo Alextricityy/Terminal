@@ -59,9 +59,9 @@ cbuffer PixelShaderSettings {
 #define SHADOW_EDGE    0.03   // below this share there is no band: cuts the sparse, ragged tail of the sampling
 #define SHADOW_FILL    0.16   // weighted share of the area that is text at which the band is full
 
-#define CORE_STRENGTH  1.3    // the tight halo that hugs the strokes, like the light right around a neon tube
+#define CORE_STRENGTH  2.1    // the tight halo that hugs the strokes, like the light right around a neon tube
 #define CORE_RADIUS    2.5    // its reach, in DIPs (scaled by Scale)
-#define BLOOM_STRENGTH 0.9    // the wide, soft bloom around it
+#define BLOOM_STRENGTH 1.6    // the wide, soft bloom around it
 #define BLOOM_RADIUS   10.0   // its reach, in DIPs
 #define GLOW_GAP       0.9    // no glow within this distance of a glyph, in DIPs: keeps the holes in letters dark
 #define GLOW_VIVID     0.7    // 0 to 1: how far the glow's colour is pushed towards its pure hue
