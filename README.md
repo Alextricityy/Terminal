@@ -373,15 +373,14 @@ Invoke-Pester ./tests                     # everything below, plus merge/install
 The tests never touch your real settings: the end-to-end ones run against a fake
 `%LOCALAPPDATA%`.
 
-**Regenerating the Vaporwave and Cyberpunk backgrounds**:
+**Regenerating the backgrounds**:
 
 ```powershell
 python -m pip install -r tools/backgrounds/requirements.txt
+python tools/backgrounds/outrun.py
 python tools/backgrounds/vaporwave.py
 python tools/backgrounds/cyberpunk.py
 ```
-
-The Outrun artwork predates this repo and its generator isn't included.
 
 **Regenerating the screenshots**: switch theme, then run
 `.\tools\screenshots\Capture-Screenshot.ps1 -Out docs\<name>.png`. It opens a Terminal

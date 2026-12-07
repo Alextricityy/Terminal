@@ -45,4 +45,4 @@ Don't run the installer or `Set-TerminalTheme` without `-WhatIfOnly` just to tes
 - **Terminal caches background images by file path** (forward slashes don't get around it), so a regenerated image only shows after a full Terminal restart. To check new art live without restarting, point the profile at a renamed copy, then restore with `Set-TerminalTheme`.
 - **Nerd Font name**: Nerd Fonts 3.x registers `CaskaydiaCove NF`, older releases `CaskaydiaCove Nerd Font`. `Get-DTNerdFontFace` detects which one is installed, and the merge writes that name.
 - Writing JSON goes through `ConvertTo-DTJsonText` (LF line endings, no BOM). Merging drops comments from the user's `settings.json`, which is why it's backed up first.
-- `tools/backgrounds/vaporwave.py` and `cyberpunk.py` (Pillow) generate those themes' art. The loop must stay seamless: anything animated completes whole cycles over `FRAMES`. The Outrun art's generator isn't in the repo.
+- `tools/backgrounds/outrun.py`, `vaporwave.py` and `cyberpunk.py` (Pillow) generate each theme's art. The loop must stay seamless: anything animated completes whole cycles over `FRAMES`.
