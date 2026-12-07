@@ -30,11 +30,11 @@
 // disk (a golden-angle spiral): a tight core that hugs the strokes and a
 // wide, faint bloom around it. Its colour is pushed towards the pure hue, so
 // it reads as coloured light rather than a pale wash, and light hues (yellow,
-// mint) are toned down so they glow as brightly as magenta, not brighter. It is kept off glyphs
-// and out of a thin gap around them (GLOW_GAP): a halo laid inside the holes
-// of letters (the counters of a, e, o) or between strokes turns text to mush.
-// Letters, icons and the dark text inside prompt segments stay as sharp as
-// without the shader.
+// mint) are toned down so they glow as brightly as magenta, not brighter.
+// It is kept off glyphs and out of a thin gap around them (GLOW_GAP): a halo
+// laid inside the holes of letters (the counters of a, e, o) or between
+// strokes turns text to mush. Letters, icons and the dark text inside prompt
+// segments stay as sharp as without the shader.
 //
 // Must compile as ps_4_0, so loops have constant bounds and are unrolled.
 // tests/Repo.Tests.ps1 checks both shaders with tools/Test-Shader.ps1.
