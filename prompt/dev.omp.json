@@ -5,49 +5,63 @@
   "console_title_template": "{{ if .Root }}[admin] {{ end }}{{ .Folder }}",
   "shell_integration": true,
   "palette": {
-    "base": "#12061F",
-    "surface": "#2B1B47",
-    "overlay": "#9484BC",
-    "text": "#EDE7FF",
-    "red": "#FF4365",
-    "orange": "#FF8C42",
-    "yellow": "#FFC857",
-    "green": "#3EE8B5",
-    "sky": "#57E8FF",
-    "blue": "#6C8CFF",
-    "violet": "#B57BFF",
-    "pink": "#FF2D95"
+    "base": "#08051A",
+    "surface": "#30205B",
+    "overlay": "#A99BCB",
+    "text": "#F5EDFF",
+    "red": "#FF3864",
+    "orange": "#FF8A3D",
+    "yellow": "#F9FF38",
+    "green": "#00FF9C",
+    "sky": "#00F5FF",
+    "blue": "#3987FF",
+    "violet": "#A855FF",
+    "pink": "#FF35C5"
   },
   "palettes": {
     "template": "{{ if .Env.DEV_TERMINAL_THEME }}{{ .Env.DEV_TERMINAL_THEME }}{{ else }}outrun{{ end }}",
     "list": {
+      "cyberpunk": {
+        "base": "#050812",
+        "surface": "#13233A",
+        "overlay": "#8AA0B8",
+        "text": "#DFFFEA",
+        "red": "#FF2A55",
+        "orange": "#FF7A1A",
+        "yellow": "#E5FF00",
+        "green": "#00FF66",
+        "sky": "#00E5FF",
+        "blue": "#1F8FFF",
+        "violet": "#A64DFF",
+        "pink": "#FF00A8"
+      },
       "outrun": {
-        "base": "#12061F",
-        "surface": "#2B1B47",
-        "overlay": "#9484BC",
-        "text": "#EDE7FF",
-        "red": "#FF4365",
-        "orange": "#FF8C42",
-        "yellow": "#FFC857",
-        "green": "#3EE8B5",
-        "sky": "#57E8FF",
-        "blue": "#6C8CFF",
-        "violet": "#B57BFF",
-        "pink": "#FF2D95"
+        "base": "#08051A",
+        "surface": "#30205B",
+        "overlay": "#A99BCB",
+        "text": "#F5EDFF",
+        "red": "#FF3864",
+        "orange": "#FF8A3D",
+        "yellow": "#F9FF38",
+        "green": "#00FF9C",
+        "sky": "#00F5FF",
+        "blue": "#3987FF",
+        "violet": "#A855FF",
+        "pink": "#FF35C5"
       },
       "vaporwave": {
-        "base": "#0A0A1F",
-        "surface": "#1E1D45",
-        "overlay": "#7278C4",
-        "text": "#F4F0FF",
-        "red": "#FF3D7F",
-        "orange": "#FF9E5E",
-        "yellow": "#FFF04A",
-        "green": "#3DF5A6",
-        "sky": "#8CF2FF",
-        "blue": "#2BE4FF",
-        "violet": "#B36BFF",
-        "pink": "#FF3CD2"
+        "base": "#16052F",
+        "surface": "#3A1E68",
+        "overlay": "#B4A0DC",
+        "text": "#FFF0FB",
+        "red": "#FF5C8A",
+        "orange": "#FFA36A",
+        "yellow": "#FFE66A",
+        "green": "#5CFFB0",
+        "sky": "#36FFE5",
+        "blue": "#6AB8FF",
+        "violet": "#B967FF",
+        "pink": "#FF6AD5"
       }
     }
   },
@@ -63,7 +77,7 @@
           "leading_powerline_symbol": "",
           "powerline_symbol": "",
           "foreground": "p:base",
-          "background": "p:violet",
+          "background": "p:pink",
           "template": " {{ if .WSL }}WSL at {{ end }}{{ .Icon }} "
         },
         {
@@ -79,7 +93,7 @@
           "style": "powerline",
           "powerline_symbol": "",
           "foreground": "p:base",
-          "background": "p:blue",
+          "background": "p:sky",
           "properties": {
             "style": "agnoster_short",
             "max_depth": 3,
@@ -99,11 +113,11 @@
           "style": "powerline",
           "powerline_symbol": "",
           "foreground": "p:base",
-          "background": "p:green",
+          "background": "p:violet",
           "background_templates": [
             "{{ if or (.Working.Changed) (.Staging.Changed) }}p:yellow{{ end }}",
             "{{ if and (gt .Ahead 0) (gt .Behind 0) }}p:red{{ end }}",
-            "{{ if gt .Ahead 0 }}p:sky{{ end }}",
+            "{{ if gt .Ahead 0 }}p:blue{{ end }}",
             "{{ if gt .Behind 0 }}p:orange{{ end }}"
           ],
           "properties": {
@@ -242,7 +256,7 @@
         {
           "type": "text",
           "style": "plain",
-          "foreground": "p:violet",
+          "foreground": "p:sky",
           "foreground_templates": [
             "{{ if gt .Code 0 }}p:red{{ end }}"
           ],
@@ -271,7 +285,7 @@
       "leading_diamond": "",
       "trailing_diamond": "",
       "foreground": "p:base",
-      "background": "p:green",
+      "background": "p:violet",
       "tips": [
         "git",
         "g"

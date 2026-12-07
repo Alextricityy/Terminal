@@ -1,0 +1,92 @@
+{
+  "name": "Cyberpunk",
+  "description": "Cyberpunk Matrix: acid green, ice cyan and magenta on a black-blue wireframe night.",
+  "terminal": {
+    "main": {
+      "background": "#050812",
+      "foreground": "#DFFFEA",
+      "cursorColor": "#00FF66",
+      "selectionBackground": "#0E3B3A",
+      "black": "#0E1626",
+      "red": "#FF2A55",
+      "green": "#00FF66",
+      "yellow": "#E5FF00",
+      "blue": "#1F8FFF",
+      "purple": "#FF00A8",
+      "cyan": "#00E5FF",
+      "white": "#C8D6E0",
+      "brightBlack": "#5E7390",
+      "brightRed": "#FF5C7E",
+      "brightGreen": "#66FFA3",
+      "brightYellow": "#F2FF66",
+      "brightBlue": "#5CB0FF",
+      "brightPurple": "#FF4DC4",
+      "brightCyan": "#70F2FF",
+      "brightWhite": "#FFFFFF"
+    },
+    "admin": {
+      "background": "#1A0410",
+      "cursorColor": "#FF2A55",
+      "selectionBackground": "#4A0E2E"
+    },
+    "night": {
+      "background": "#03050C",
+      "cursorColor": "#00E5FF",
+      "selectionBackground": "#0B2C30"
+    }
+  },
+  "accents": ["red", "blue", "purple", "brightBlack"],
+  "prompt": {
+    "base": "#050812",
+    "surface": "#13233A",
+    "overlay": "#8AA0B8",
+    "text": "#DFFFEA",
+    "red": "#FF2A55",
+    "orange": "#FF7A1A",
+    "yellow": "#E5FF00",
+    "green": "#00FF66",
+    "sky": "#00E5FF",
+    "blue": "#1F8FFF",
+    "violet": "#A64DFF",
+    "pink": "#FF00A8"
+  },
+  "syntax": {
+    "Command": "#00FF66",
+    "Parameter": "#00E5FF",
+    "Operator": "#FF00A8",
+    "Variable": "#5CB0FF",
+    "String": "#E5FF00",
+    "Number": "#FF4DC4",
+    "Type": "#70F2FF",
+    "Comment": "#8AA0B8",
+    "Keyword": "#FF00A8",
+    "Member": "#DFFFEA",
+    "Error": "#FF2A55",
+    "Selection": "#0E3B3A",
+    "InlinePrediction": "#5E7390",
+    "ListPrediction": "#8AA0B8",
+    "ListPredictionSelected": "#13233A"
+  },
+  "fzf": {
+    "bg+": "#13233A",
+    "bg": "#050812",
+    "spinner": "#00FF66",
+    "hl": "#FF00A8",
+    "fg": "#C8D6E0",
+    "header": "#00E5FF",
+    "info": "#A64DFF",
+    "pointer": "#00FF66",
+    "marker": "#00FF66",
+    "fg+": "#DFFFEA",
+    "prompt": "#00E5FF",
+    "hl+": "#E5FF00",
+    "border": "#13233A"
+  },
+  "bat": "Dracula",
+  "shadow": { "color": "#02040A", "opacity": 0.85 },
+  "background": {
+    "animated": "backgrounds/cyberpunk.gif",
+    "static": "backgrounds/cyberpunk.png",
+    "opacity": 1.0
+  }
+}

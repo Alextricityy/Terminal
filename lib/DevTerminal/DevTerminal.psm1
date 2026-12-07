@@ -806,4 +806,76 @@ function Set-TerminalTheme {
     Write-Host "  $(Format-DTState $state -ThemeName (Get-DTThemeData $state.theme).name)" -ForegroundColor Magenta
 }
 
+function Show-TerminalTheme {
+    <#
+    .SYNOPSIS
+        Prints a theme's colours: the 16 terminal colours, the prompt's colour roles and a highlighted command line.
+
+    .DESCRIPTION
+        Every swatch is drawn in 24-bit colour straight from themes\<name>.json,
+        so any theme can be previewed without switching to it. With no name,
+        shows the current shell's theme. The profile aliases it as `palette`.
+
+    .EXAMPLE
+        Show-TerminalTheme
+
+    .EXAMPLE
+        palette cyberpunk
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Position = 0)]
+        [ArgumentCompleter({
+            param($cmd, $param, $word)
+            Get-DTThemeName | Where-Object { $_ -like "$word*" }
+        })]
+        [string]$Name
+    )
+
+    # This shell's theme (the one its prompt uses), else the saved choice.
+    if (-not $Name) { $Name = if ($env:DEV_TERMINAL_THEME) { $env:DEV_TERMINAL_THEME } else { (Get-DTState).theme } }
+    $t = Get-DTThemeData $Name
+    $m = $t.terminal.main
+    $e = [char]27
+    function Rgb([string]$Hex, [int]$Layer = 38) {
+        $n = [Convert]::ToInt32($Hex.TrimStart('#'), 16)
+        "$e[$Layer;2;$(($n -shr 16) -band 255);$(($n -shr 8) -band 255);$($n -band 255)m"
+    }
+    $bg = Rgb $m.background 48
+    $reset = "$e[0m"
+    $line = { param($text) Write-Host "$bg$text$e[K$reset" }
+
+    & $line ''
+    & $line "  $(Rgb $m.foreground)$e[1m$($t.name)$e[22m  $(Rgb $m.brightBlack)$($t.description)"
+    & $line ''
+
+    # The 16 terminal colours, normal over bright.
+    foreach ($row in @(
+            @('black', 'red', 'green', 'yellow', 'blue', 'purple', 'cyan', 'white'),
+            @('brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightPurple', 'brightCyan', 'brightWhite'))) {
+        $swatches = ($row | ForEach-Object {
+            $label = if ($_ -eq 'black') { $m.brightBlack } else { $m.$_ }   # black text would vanish into the background
+            "$(Rgb $m.$_ 48)    $bg $(Rgb $label){0,-8}" -f $m.$_
+        }) -join ' '
+        & $line "  $swatches"
+    }
+    & $line ''
+
+    # The prompt's roles, as the segments that use them (prompt\dev.omp.json).
+    $p = $t.prompt
+    $roles = [ordered]@{ 'os' = 'pink'; 'path' = 'sky'; 'git' = 'violet'; 'git ahead' = 'blue'; 'git dirty' = 'yellow'
+                         'git behind' = 'orange'; 'ok' = 'green'; 'error' = 'red' }
+    $segments = ($roles.Keys | ForEach-Object { "$(Rgb $p.($roles[$_]) 48)$(Rgb $p.base) $_ $bg" }) -join ' '
+    & $line "  $segments  $(Rgb $p.sky)$([char]0x276F)"
+    & $line ''
+
+    # A command line, coloured as PSReadLine colours it.
+    $s = $t.syntax
+    $code = "$(Rgb $s.Keyword)foreach $(Rgb $s.Operator)($(Rgb $s.Variable)`$f $(Rgb $s.Keyword)in $(Rgb $s.Command)Get-ChildItem " +
+            "$(Rgb $s.Parameter)-Filter $(Rgb $s.String)'*.json'$(Rgb $s.Operator)) { $(Rgb $s.Type)[int]$(Rgb $s.Variable)`$f" +
+            "$(Rgb $s.Operator).$(Rgb $s.Member)Length $(Rgb $s.Operator)-gt $(Rgb $s.Number)4096 $(Rgb $s.Operator)}  $(Rgb $s.Comment)# syntax"
+    & $line "  $code"
+    & $line ''
+}
+
 #endregion

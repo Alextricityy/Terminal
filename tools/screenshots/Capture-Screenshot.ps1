@@ -17,7 +17,7 @@
     Switch theme first (`theme vaporwave -Glow On`), then capture.
 
 .EXAMPLE
-    ./tools/screenshots/Capture-Screenshot.ps1 -Out docs/vaporwave-glow.png
+    ./tools/screenshots/Capture-Screenshot.ps1 -Out docs/vaporwave.png
 #>
 [CmdletBinding()]
 param(

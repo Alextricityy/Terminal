@@ -1,27 +1,23 @@
 """Generate the Vaporwave background: themes/backgrounds/vaporwave.gif and .png.
 
-A CRT-dark night: a near-black sky with stars and twinkling sparkles, a
-striped magenta sun, low-poly wireframe mountains in electric blue, and a
-glowing grid floor that scrolls towards the viewer. The scene is mostly
-dark, so the theme's bright neon text stands out against it, and the bright
-parts are thin lines and the sun.
+A dusk-violet sky, a striped neon sun, palm silhouettes and an aqua/pink
+grid floor that scrolls towards the viewer. The animation loops seamlessly:
+over the 40 frames the grid advances by exactly one line spacing, and every
+other moving part (star twinkle) completes a whole number of cycles, so
+frame 40 would be identical to frame 0.
 
-The animation loops seamlessly: over the FRAMES frames the grid advances by
-exactly one line spacing, and every other moving part (star and sparkle
-twinkle) completes a whole number of cycles, so the frame after the last
-would be identical to the first.
-
-The scene is drawn, then graded (see grade()) so nothing is brighter than
-MAX_LUMINANCE. Terminal shows it at full opacity; text stays readable over
-the sun because the terminal shader draws a dark shadow behind text
-(terminal/neon.hlsli). tools/Test-Contrast.ps1 checks every text colour
-against the brightest area of the result.
+The scene is drawn in vivid neon, then graded (see grade()) to the
+brightness it is shown at. Terminal shows the result at full opacity, so it
+keeps its colour: dimming a bright image with a low opacity instead blends
+every colour towards the background and turns it grey (orange turns brown).
+Text stays readable over it because the terminal shader draws a dark shadow
+behind text (terminal/neon.hlsli), not because the art is dark.
 
     python -m pip install -r tools/backgrounds/requirements.txt
     python tools/backgrounds/vaporwave.py
 
-1280x720, 40 frames of 60 ms each. Everything is drawn at 2x and
-downsampled, for antialiasing.
+Output size and timing match the Outrun background: 960x540, 40 frames of
+60 ms each. Everything is drawn at 2x and downsampled, for antialiasing.
 """
 
 from __future__ import annotations
@@ -33,7 +29,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-W, H = 1280, 720
+W, H = 960, 540
 SS = 2                      # supersampling factor
 FRAMES = 40
 FRAME_MS = 60
@@ -41,22 +37,25 @@ HORIZON = 0.60              # horizon height, as a fraction of H
 
 OUT = Path(__file__).resolve().parents[2] / "themes" / "backgrounds"
 
-# Palette. The neon colours are the theme's own (themes/vaporwave.json).
-NIGHT = (0x05, 0x05, 0x14)
-MAGENTA = (0xFF, 0x3C, 0xD2)
-PINK = (0xFF, 0x8B, 0xEA)
-VIOLET = (0x9B, 0x5C, 0xFF)
-BLUE = (0x2F, 0x6B, 0xFF)
-CYAN = (0x2B, 0xE4, 0xFF)
-WHITE = (0xFF, 0xFF, 0xFF)
-MOUNTAIN = (0x07, 0x07, 0x1E)   # the mountains' fill, so they hide the sun and sky behind them
-# The sun, top to horizon.
-SUN = [(0.0, (0xFF, 0x4C, 0xD8)), (0.55, (0xE8, 0x2C, 0xE0)), (1.0, (0x8A, 0x2C, 0xFF))]
+# Neon palette, before grading. Magenta, violet and blue keep their colour
+# when darkened; yellow and orange turn olive and brown, so the sun avoids them.
+NIGHT = (0x19, 0x12, 0x2A)
+PINK = (0xFF, 0x3C, 0xAC)
+ROSE = (0xFF, 0x7A, 0xC8)
+VIOLET = (0xB0, 0x48, 0xFF)
+# The sun, top to horizon. Fully saturated: a pastel darkened looks grey.
+SUN = [(0.0, (0xFF, 0x2E, 0x8C)), (0.5, (0xF0, 0x1E, 0xC8)), (1.0, (0x8C, 0x2C, 0xFF))]
+AQUA = (0x2C, 0xD2, 0xFF)
+SILHOUETTE = (0x12, 0x0B, 0x22)
 
-# Grading: anything brighter than MAX_LUMINANCE (relative luminance, 0 to 1)
-# is scaled down to it, keeping hue and saturation. The scene is dark, so
-# only the sun and the brightest lines are affected.
-MAX_LUMINANCE = 0.30
+# Grading: luminance is scaled so that the sun's brightest colour lands at
+# MAX_LUMINANCE (relative luminance, 0 to 1) and anything brighter is clipped
+# to it, so nothing in the scene is glaring. Hue and saturation are kept.
+# Below 1, GAMMA lifts the darks; at 1 the sky keeps its full difference from
+# the sun, which is what makes the sun stand out. tools/Test-Contrast.ps1
+# checks text over the result, under the shader's text shadow.
+MAX_LUMINANCE = 0.22
+GAMMA = 0.85
 
 
 def lerp(a: float, b: float, t: float) -> float:
@@ -75,82 +74,48 @@ def gradient(stops: list[tuple[float, tuple]], t: float) -> tuple:
     return stops[-1][1]
 
 
-def glow(layer: Image.Image, radius: float, passes: int = 2) -> Image.Image:
-    """The layer over its own blurred copies: neon lines."""
-    blur = layer.filter(ImageFilter.GaussianBlur(radius))
-    out = Image.new("RGBA", layer.size, (0, 0, 0, 0))
-    for _ in range(passes):
-        out = Image.alpha_composite(out, blur)
-    return Image.alpha_composite(out, layer)
-
-
 # --------------------------------------------------------------------- sky ---
 
 def draw_sky(w: int, h: int, horizon: int) -> Image.Image:
     sky = Image.new("RGB", (w, h), NIGHT)
     d = ImageDraw.Draw(sky)
     stops = [
-        (0.00, (0x03, 0x03, 0x10)),
-        (0.55, (0x08, 0x07, 0x22)),
-        (0.82, (0x16, 0x0B, 0x3E)),
-        (0.95, (0x34, 0x10, 0x5C)),
-        (1.00, (0x5A, 0x16, 0x78)),
+        (0.00, (0x12, 0x0A, 0x2C)),
+        (0.45, (0x2A, 0x12, 0x5C)),
+        (0.75, (0x58, 0x18, 0x88)),
+        (0.92, (0x96, 0x22, 0x96)),
+        (1.00, (0xD0, 0x30, 0x9C)),
     ]
     for y in range(horizon):
         d.line([(0, y), (w, y)], fill=gradient(stops, y / horizon))
+    # floor: dark, lifting slightly towards the viewer
     for y in range(horizon, h):
         t = (y - horizon) / (h - horizon)
-        d.line([(0, y), (w, y)], fill=mix((0x0C, 0x08, 0x26), (0x04, 0x04, 0x12), t ** 0.6))
+        d.line([(0, y), (w, y)], fill=mix((0x1C, 0x10, 0x33), (0x12, 0x0A, 0x22), t))
     return sky
 
 
-def clear_of_sun(x: float, y: float, sun: tuple) -> bool:
-    cx, cy, r = sun
-    return math.hypot(x - cx, y - cy) > r * 1.12
-
-
-def star_field(w: int, horizon: int, sun: tuple, count: int = 170, seed: int = 85) -> list[tuple]:
+def star_field(w: int, horizon: int, count: int = 90, seed: int = 95) -> list[tuple]:
     rng = random.Random(seed)
     stars = []
-    while len(stars) < count:
+    for _ in range(count):
         x = rng.uniform(0, w)
-        y = rng.uniform(0, horizon * 0.92) ** 1.2 / (horizon * 0.92) ** 0.2
-        if not clear_of_sun(x, y, sun):
-            continue
-        size = rng.choice([0.6, 0.6, 0.8, 1.1]) * SS
+        y = rng.uniform(0, horizon * 0.78) ** 1.15 / (horizon * 0.78) ** 0.15
+        size = rng.choice([1, 1, 1, 2]) * SS * 0.6
         cycles = rng.choice([1, 2])          # whole cycles per loop: seamless
         phase = rng.uniform(0, math.tau)
-        colour = rng.choice([WHITE, WHITE, CYAN, PINK, VIOLET])
+        colour = rng.choice([(255, 255, 255), ROSE, AQUA, VIOLET])
         stars.append((x, y, size, cycles, phase, colour))
     return stars
 
 
-def sparkle_field(w: int, horizon: int, sun: tuple, count: int = 14, seed: int = 95) -> list[tuple]:
-    """Four-pointed sparkles, fewer and larger than stars."""
-    rng = random.Random(seed)
-    sparkles = []
-    while len(sparkles) < count:
-        x, y = rng.uniform(w * 0.03, w * 0.97), rng.uniform(horizon * 0.05, horizon * 0.7)
-        if clear_of_sun(x, y, sun):
-            sparkles.append((x, y, rng.uniform(5, 9) * SS, rng.choice([1, 2]), rng.uniform(0, math.tau),
-                             rng.choice([WHITE, CYAN, PINK])))
-    return sparkles
-
-
-def draw_stars(img: Image.Image, stars: list[tuple], sparkles: list[tuple], frame: int) -> None:
+def draw_stars(img: Image.Image, stars: list[tuple], frame: int) -> None:
     d = ImageDraw.Draw(img)
     for x, y, size, cycles, phase, colour in stars:
-        twinkle = 0.5 + 0.5 * math.sin(math.tau * cycles * frame / FRAMES + phase)
+        twinkle = 0.55 + 0.45 * math.sin(math.tau * cycles * frame / FRAMES + phase)
         base = img.getpixel((int(x), int(y)))
-        d.ellipse([x - size, y - size, x + size, y + size], fill=mix(base, colour, 0.35 + 0.6 * twinkle))
-    for x, y, size, cycles, phase, colour in sparkles:
-        twinkle = 0.5 + 0.5 * math.sin(math.tau * cycles * frame / FRAMES + phase)
-        r = size * (0.55 + 0.45 * twinkle)
-        k = r * 0.16
-        base = img.getpixel((int(x), int(y)))
-        c = mix(base, colour, 0.45 + 0.55 * twinkle)
-        d.polygon([(x, y - r), (x + k, y - k), (x + r, y), (x + k, y + k),
-                   (x, y + r), (x - k, y + k), (x - r, y), (x - k, y - k)], fill=c)
+        c = mix(base, colour, 0.35 + 0.55 * twinkle)
+        d.ellipse([x - size, y - size, x + size, y + size], fill=c)
 
 
 # --------------------------------------------------------------------- sun ---
@@ -164,84 +129,86 @@ def draw_sun(img: Image.Image, cx: int, cy: int, r: int, horizon: int) -> None:
         sd.line([(cx - r, y), (cx + r, y)], fill=gradient(SUN, (y - (cy - r)) / (2 * r)))
     md.ellipse([cx - r, cy - r, cx + r, cy + r], fill=255)
 
-    # Slits in the lower half, thicker towards the horizon.
-    gap_y, k = cy - r * 0.02, 0
+    # Slits in the lower half, getting thicker towards the horizon.
+    top = cy - r * 0.05
+    gap_y, k = top, 0
     while gap_y < cy + r:
-        thickness = (2 + k * 1.7) * SS
+        thickness = (2 + k * 1.6) * SS
         md.rectangle([cx - r - 2, gap_y, cx + r + 2, gap_y + thickness], fill=0)
-        gap_y += thickness + (15 - k * 1.3) * SS
+        gap_y += thickness + (16 - k * 1.2) * SS
         k += 1
-    # Fine CRT lines across the whole disc (darkening it, so only inside it).
-    stripes = Image.new("L", img.size, 255)
-    sd2 = ImageDraw.Draw(stripes)
-    for y in range(cy - r, cy + r, 4 * SS):
-        sd2.rectangle([cx - r - 2, y, cx + r + 2, y + SS - 1], fill=150)
-    mask = ImageChops.darker(mask, stripes)
-    md = ImageDraw.Draw(mask)
+    # nothing below the horizon
     md.rectangle([0, horizon, img.width, img.height], fill=0)
 
+    # soft halo behind the disc
     halo = Image.new("L", img.size, 0)
-    ImageDraw.Draw(halo).ellipse([cx - r * 1.35, cy - r * 1.35, cx + r * 1.35, cy + r * 1.35], fill=80)
-    halo = halo.filter(ImageFilter.GaussianBlur(r * 0.4))
+    ImageDraw.Draw(halo).ellipse([cx - r * 1.25, cy - r * 1.25, cx + r * 1.25, cy + r * 1.25], fill=90)
+    halo = halo.filter(ImageFilter.GaussianBlur(r * 0.35))
     ImageDraw.Draw(halo).rectangle([0, horizon, img.width, img.height], fill=0)
-    img.paste(Image.new("RGB", img.size, MAGENTA), (0, 0), halo)
+    img.paste(Image.new("RGB", img.size, PINK), (0, 0), halo)
+
     img.paste(sun, (0, 0), mask)
 
 
-# --------------------------------------------------------------- mountains ---
+# ------------------------------------------------------------------- palms ---
 
-def ridge(x0: float, x1: float, horizon: float, peaks: list[tuple[float, float, float]], steps: int) -> list[tuple]:
-    """A ridge line from x0 to x1: the horizon plus a sum of sharp peaks (position 0-1, height px, width 0-1)."""
-    pts = []
+def bezier(p0, p1, p2, steps: int = 24):
     for i in range(steps + 1):
         t = i / steps
-        lift = 0.0
-        for p, height, width in peaks:
-            lift = max(lift, height * max(0.0, 1 - abs(t - p) / width) ** 1.3)
-        pts.append((lerp(x0, x1, t), horizon - lift))
-    return pts
+        yield (
+            (1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t ** 2 * p2[0],
+            (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t ** 2 * p2[1],
+        )
 
 
-def draw_range(w: int, h: int, horizon: int, x0: float, x1: float,
-               peaks: list[tuple[float, float, float]], seed: int) -> Image.Image:
-    """A low-poly wireframe range: a dark fill, then a triangle mesh of glowing blue lines.
+def outline(points: list[tuple], width_at) -> list[tuple]:
+    """Outline polygon of a stroke along points; width_at(t) is its width at t, 0 (start) to 1 (end)."""
+    left, right = [], []
+    n = len(points)
+    for i, (x, y) in enumerate(points):
+        x2, y2 = points[min(i + 1, n - 1)]
+        x1, y1 = points[max(i - 1, 0)]
+        dx, dy = x2 - x1, y2 - y1
+        length = math.hypot(dx, dy) or 1
+        nx, ny = -dy / length, dx / length
+        half = width_at(i / (n - 1)) / 2
+        left.append((x + nx * half, y + ny * half))
+        right.append((x - nx * half, y - ny * half))
+    return left + right[::-1]
 
-    Rows run from the base (the horizon) up to the ridge, so they follow its
-    shape like contour lines; jittered points make the faces irregular, and
-    diagonals split each quad into two triangles. Lines are brightest near
-    the ridge and fade towards the base.
-    """
-    rng = random.Random(seed)
-    cols, rows = 22, 7
-    top = ridge(x0, x1, horizon, peaks, cols)
-    fill = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    ImageDraw.Draw(fill).polygon(top + [(x1, horizon), (x0, horizon)], fill=MOUNTAIN + (255,))
 
-    # Mesh points: row 0 is the base, row `rows` is the ridge.
-    grid = []
-    for j in range(rows + 1):
-        t = j / rows
-        row = []
-        for i, (x, y) in enumerate(top):
-            jitter_x = rng.uniform(-0.35, 0.35) * (x1 - x0) / cols if 0 < i < cols and 0 < j < rows else 0
-            jitter_y = rng.uniform(-0.25, 0.25) * (horizon - y) / rows if 0 < j < rows else 0
-            row.append((x + jitter_x, lerp(horizon, y, t ** 0.85) + jitter_y))
-        grid.append(row)
+def tapered(points: list[tuple], w0: float, w1: float) -> list[tuple]:
+    """A stroke w0 wide at the start, w1 at the end."""
+    return outline(points, lambda t: lerp(w0, w1, t))
 
-    lines = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(lines)
-    width = max(1, round(0.9 * SS))
-    for j in range(rows + 1):
-        bright = 0.25 + 0.75 * (j / rows) ** 1.5
-        colour = mix(BLUE, CYAN, (j / rows) ** 2) + (round(255 * bright),)
-        for i in range(cols):
-            d.line([grid[j][i], grid[j][i + 1]], fill=colour, width=width if j < rows else width + SS)
-            if j < rows:
-                d.line([grid[j][i], grid[j + 1][i]], fill=colour, width=width)
-                diag = (grid[j][i], grid[j + 1][i + 1]) if (i + j) % 2 else (grid[j][i + 1], grid[j + 1][i])
-                d.line(list(diag), fill=colour, width=width)
-    lines.putalpha(ImageChops.multiply(lines.getchannel("A"), fill.getchannel("A")))
-    return Image.alpha_composite(fill, glow(lines, 3 * SS))
+
+def leaf(points: list[tuple], width: float) -> list[tuple]:
+    """A frond: thin at the stem, widest about a third of the way out, pointed at the tip."""
+    return outline(points, lambda t: width * math.sin(math.pi * t ** 0.7))
+
+
+def draw_palm(d: ImageDraw.ImageDraw, base: tuple, height: float, lean: float, scale: float) -> None:
+    bx, by = base
+    top = (bx + lean * height, by - height)
+    ctrl = (bx + lean * height * 0.15, by - height * 0.55)
+    trunk = list(bezier(base, ctrl, top, 30))
+    d.polygon(tapered(trunk, 26 * scale, 12 * scale), fill=SILHOUETTE)
+
+    # trunk rings
+    for x, y in trunk[2:-2:2]:
+        d.line([(x - 9 * scale, y), (x + 9 * scale, y + 3 * scale)], fill=(0x1C, 0x12, 0x30), width=max(1, int(2 * scale)))
+
+    # fronds: angle (degrees, 0 = right), length, droop
+    tx, ty = top
+    fronds = [(-170, 1.00, 0.55), (-140, 0.85, 0.35), (-110, 0.70, 0.20), (-75, 0.62, 0.15),
+              (-40, 0.80, 0.30), (-10, 1.00, 0.50), (15, 0.90, 0.75), (165, 0.90, 0.75)]
+    for angle, length, droop in fronds:
+        a = math.radians(angle)
+        reach = 170 * scale * length
+        end = (tx + math.cos(a) * reach, ty + math.sin(a) * reach + droop * reach * 0.9)
+        mid = (tx + math.cos(a) * reach * 0.55, ty + math.sin(a) * reach * 0.55 - reach * 0.18)
+        d.polygon(leaf(list(bezier(top, mid, end, 28)), 44 * scale), fill=SILHOUETTE)
+    d.ellipse([tx - 12 * scale, ty - 9 * scale, tx + 12 * scale, ty + 11 * scale], fill=SILHOUETTE)
 
 
 # -------------------------------------------------------------------- grid ---
@@ -253,8 +220,8 @@ def haze_mask(w: int, h: int, horizon: int) -> Image.Image:
     hd = ImageDraw.Draw(haze)
     depth = h - horizon
     for y in range(horizon, h):
-        t = min(1.0, (y - horizon) / (depth * 0.5))
-        hd.line([(0, y), (w, y)], fill=round(255 * (0.25 + 0.75 * t)))
+        t = min(1.0, (y - horizon) / (depth * 0.45))
+        hd.line([(0, y), (w, y)], fill=round(255 * (0.35 + 0.65 * t)))
     return haze
 
 
@@ -264,29 +231,37 @@ def draw_grid(w: int, h: int, horizon: int, frame: int) -> Image.Image:
     d = ImageDraw.Draw(layer)
     cx = w / 2
     depth = h - horizon
+    line_w = max(1, round(1.2 * SS))
 
     # Horizontal lines: y = horizon + depth * K / z. z steps by 1 per line and
     # the whole set moves 1/FRAMES of a step per frame, so one loop = one step.
     K, z_near = 0.9, 0.9
     offset = frame / FRAMES
-    for i in range(0, 70):
+    for i in range(0, 60):
         z = z_near + i - offset
         if z <= 0.05:
             continue
         y = horizon + depth * K / z
         if y > h + 2 or y < horizon + 1:
             continue
-        near = min(1.0, (y - horizon) / depth)
-        d.line([(0, y), (w, y)], fill=mix(BLUE, CYAN, near) + (235,), width=max(1, round((0.8 + 1.4 * near) * SS)))
+        fade = min(1.0, (y - horizon) / (depth * 0.35))
+        alpha = round(255 * (0.55 + 0.45 * fade))
+        d.line([(0, y), (w, y)], fill=PINK + (alpha,), width=max(1, round(1.8 * SS)))
 
-    # Lines from the vanishing point.
+    # Vertical lines from the vanishing point.
     spread = w * 1.15
-    for i in range(-20, 21):
-        x_bottom = cx + i * spread / 20 * 1.6
-        d.line([(cx + i * 2.5 * SS, horizon), (x_bottom, h)], fill=CYAN + (210,), width=max(1, round(1.1 * SS)))
+    for i in range(-16, 17):
+        x_bottom = cx + i * spread / 16 * 1.6
+        d.line([(cx + i * 3 * SS, horizon), (x_bottom, h)], fill=AQUA + (200,), width=line_w)
 
+    # Fade everything towards the horizon haze.
     layer.putalpha(ImageChops.multiply(layer.getchannel("A"), haze_mask(w, h, horizon)))
-    return glow(layer, 5 * SS)
+
+    glow = layer.filter(ImageFilter.GaussianBlur(5 * SS))
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    out = Image.alpha_composite(out, glow)
+    out = Image.alpha_composite(out, glow)
+    return Image.alpha_composite(out, layer)
 
 
 # ------------------------------------------------------------------- grade ---
@@ -299,19 +274,26 @@ def _srgb(c: float) -> float:
     return c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
 
 
+def _luminance(lin: list[float]) -> float:
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
 def _grade_colour(r: float, g: float, b: float) -> tuple:
     lin = [_linear(c) for c in (r, g, b)]
-    lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
-    if lum <= MAX_LUMINANCE:
+    lum = _luminance(lin)
+    if lum <= 1e-6:
         return r, g, b
-    return tuple(_srgb(c * MAX_LUMINANCE / lum) for c in lin)
+    target = MAX_LUMINANCE * min(1.0, lum / SUN_LUMINANCE) ** GAMMA
+    return tuple(_srgb(min(1.0, c * target / lum)) for c in lin)
 
 
+# The brightest sun colour, linear. Constant, so not worked out per LUT entry.
+SUN_LUMINANCE = max(_luminance([_linear(c / 255) for c in colour]) for _, colour in SUN)
 GRADE = ImageFilter.Color3DLUT.generate(33, _grade_colour)
 
 
 def grade(img: Image.Image) -> Image.Image:
-    """Cap the brightness, keeping hue and saturation."""
+    """Darken to the shown brightness, keeping hue and saturation."""
     return img.filter(GRADE)
 
 
@@ -320,25 +302,17 @@ def grade(img: Image.Image) -> Image.Image:
 def horizon_glow(w: int, h: int, horizon: int) -> Image.Image:
     layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    d.rectangle([0, horizon - 2 * SS, w, horizon + 2 * SS], fill=MAGENTA + (220,))
-    return glow(layer, 9 * SS, 3)
+    d.rectangle([0, horizon - 3 * SS, w, horizon + 3 * SS], fill=PINK + (200,))
+    return layer.filter(ImageFilter.GaussianBlur(10 * SS))
 
 
-@functools.cache
-def crt(w: int, h: int) -> Image.Image:
-    """Faint scanlines (every third row) and a vignette that darkens the corners."""
+def scanlines(w: int, h: int) -> Image.Image:
+    """Faint VHS scanlines: every third row darkened."""
     layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     for y in range(0, h, 3 * SS):
-        d.rectangle([0, y, w, y + SS - 1], fill=(0, 0, 0, 40))
-    small = Image.new("L", (64, 36), 0)
-    for y in range(36):
-        for x in range(64):
-            dx, dy = (x - 31.5) / 32, (y - 17.5) / 18
-            small.putpixel((x, y), round(255 * min(1.0, max(0.0, (dx * dx + dy * dy - 0.45) / 1.1)) * 0.75))
-    vignette = Image.new("RGBA", (w, h), (0, 0, 0, 255))
-    vignette.putalpha(small.resize((w, h), Image.Resampling.BICUBIC))
-    return Image.alpha_composite(layer, vignette)
+        d.rectangle([0, y, w, y + SS - 1], fill=(0, 0, 0, 34))
+    return layer
 
 
 def main() -> None:
@@ -346,32 +320,27 @@ def main() -> None:
     horizon = round(H * HORIZON) * SS
 
     still = draw_sky(w, h, horizon)
-    sun = (w // 2, horizon - round(95 * SS), round(165 * SS))
-    stars = star_field(w, horizon, sun)
-    sparkles = sparkle_field(w, horizon, sun)
-    draw_sun(still, *sun, horizon)
+    stars = star_field(w, horizon)
+    draw_sun(still, w // 2, horizon - round(70 * SS), round(150 * SS), horizon)
 
-    # Ranges either side, lower in the middle so the sun shows.
-    mountains = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    for x0, x1, peaks, seed in [
-        (-0.05, 0.47, [(0.18, 150, 0.22), (0.42, 105, 0.2), (0.70, 60, 0.25), (0.92, 28, 0.15)], 1),
-        (0.53, 1.05, [(0.08, 30, 0.15), (0.30, 70, 0.22), (0.58, 120, 0.2), (0.84, 160, 0.24)], 2),
-        (0.30, 0.70, [(0.25, 38, 0.3), (0.75, 34, 0.3)], 3),
-    ]:
-        layer = draw_range(w, h, horizon, x0 * w, x1 * w, [(p, ht * SS * H / 540, wd) for p, ht, wd in peaks], seed)
-        mountains = Image.alpha_composite(mountains, layer)
+    palms = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    pd = ImageDraw.Draw(palms)
+    draw_palm(pd, (w * 0.06, h + 20 * SS), h * 0.70, 0.22, 1.10 * SS)
+    draw_palm(pd, (w * 0.16, h + 20 * SS), h * 0.47, 0.05, 0.75 * SS)
+    draw_palm(pd, (w * 0.94, h + 20 * SS), h * 0.64, -0.25, 1.00 * SS)
+    draw_palm(pd, (w * 0.86, h + 20 * SS), h * 0.38, -0.02, 0.65 * SS)
     glow_line = horizon_glow(w, h, horizon)
-    screen = crt(w, h)
+    lines = scanlines(w, h)
 
     frames = []
     for f in range(FRAMES):
         img = still.copy()
-        draw_stars(img, stars, sparkles, f)
+        draw_stars(img, stars, f)
         img = img.convert("RGBA")
-        img = Image.alpha_composite(img, glow_line)
-        img = Image.alpha_composite(img, mountains)
         img = Image.alpha_composite(img, draw_grid(w, h, horizon, f))
-        img = Image.alpha_composite(img, screen)
+        img = Image.alpha_composite(img, glow_line)
+        img = Image.alpha_composite(img, palms)
+        img = Image.alpha_composite(img, lines)
         frames.append(grade(img.convert("RGB").resize((W, H), Image.Resampling.LANCZOS)))
         print(f"\rframe {f + 1}/{FRAMES}", end="", flush=True)
     print()

@@ -47,8 +47,9 @@ Describe 'Merge-TerminalSettings' {
         }
         It 'replaces a user scheme with a kit scheme name, and adds all themes'' schemes' {
             @($m.schemes | Where-Object name -eq 'Outrun').Count | Should -Be 1
-            ($m.schemes | Where-Object name -eq 'Outrun').background | Should -Be '#1A0B2E'
-            foreach ($n in 'Outrun', 'Outrun Admin', 'Outrun Night', 'Vaporwave', 'Vaporwave Admin', 'Vaporwave Night') {
+            ($m.schemes | Where-Object name -eq 'Outrun').background | Should -Be '#08051A'
+            foreach ($n in 'Outrun', 'Outrun Admin', 'Outrun Night', 'Vaporwave', 'Vaporwave Admin', 'Vaporwave Night',
+                     'Cyberpunk', 'Cyberpunk Admin', 'Cyberpunk Night') {
                 $m.schemes.name | Should -Contain $n
             }
         }
