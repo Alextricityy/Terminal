@@ -36,18 +36,18 @@
         "pink": "#FF2D95"
       },
       "vaporwave": {
-        "base": "#120C20",
-        "surface": "#3A2C55",
-        "overlay": "#9D88CC",
-        "text": "#F0E8FF",
-        "red": "#FF4D7D",
-        "orange": "#FF9F6B",
-        "yellow": "#FFE566",
-        "green": "#3DFFB8",
-        "sky": "#5CE1FF",
-        "blue": "#40B4FF",
-        "violet": "#B77CFF",
-        "pink": "#FF5CD6"
+        "base": "#0A0A1F",
+        "surface": "#1E1D45",
+        "overlay": "#7278C4",
+        "text": "#DDF4FF",
+        "red": "#FF3D7F",
+        "orange": "#FF9E5E",
+        "yellow": "#FFF04A",
+        "green": "#3DF5A6",
+        "sky": "#8CF2FF",
+        "blue": "#2BE4FF",
+        "violet": "#B36BFF",
+        "pink": "#FF3CD2"
       }
     }
   },
