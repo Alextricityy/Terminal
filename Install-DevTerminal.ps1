@@ -126,7 +126,7 @@ if (-not $SkipTools) {
             @{ Id = 'dandavison.delta';           Label = 'delta (git pager)'; Probe = 'delta' }
             @{ Id = 'CoreyButler.NVMforWindows';  Label = 'nvm for Windows';   Probe = 'nvm' }
             @{ Id = 'pnpm.pnpm';                  Label = 'pnpm';              Probe = 'pnpm' }
-            @{ Id = 'Microsoft.DotNet.SDK.9';     Label = '.NET 9 SDK' }
+            @{ Id = 'Microsoft.DotNet.SDK.10';    Label = '.NET 10 SDK' }
             @{ Id = 'Microsoft.AzureCLI';         Label = 'Azure CLI';         Probe = 'az' }
             @{ Id = 'Microsoft.PowerToys';        Label = 'PowerToys' }
         )

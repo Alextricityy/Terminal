@@ -186,7 +186,7 @@ and the branch appears on the right. The same works for `dotnet`, `npm` and `az`
 | `gh` | PRs, issues and CI status from the shell |
 | `jq` | JSON on the command line |
 | `nvm` / `pnpm` | Node version switching, fast installs |
-| .NET 9 SDK, Azure CLI, PowerToys | |
+| .NET 10 SDK, Azure CLI, PowerToys | |
 
 ### PowerShell modules
 
