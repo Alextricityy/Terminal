@@ -61,12 +61,13 @@ Each theme has three colour schemes, so you can tell at a glance which kind of s
 | **Main** (pwsh, with the background) | `#1A0B2E` night purple | `#19122A` dusk violet |
 | **Admin** (elevated pwsh) | `#33061F` crimson | `#3B0F2E` plum |
 | **Night** (VS devshell, WSL, Node REPL, Windows PowerShell) | `#120726` | `#120C20` |
-| Accents | hot pink `#FF2D95`, cyan `#2EF0FF`, mint `#3EE8B5`, amber `#FFC857` | pink `#FF8AD8`, aqua `#62D6FF`, mint `#8AF5C8`, lemon `#FFF0A6`, lilac `#BF8BFF` |
+| Accents | hot pink `#FF2D95`, cyan `#2EF0FF`, mint `#3EE8B5`, amber `#FFC857` | pink `#FF5CD6`, aqua `#2EF0FF`, sky `#40B4FF`, mint `#3DFFB8`, lemon `#FFE566`, lilac `#B77CFF` |
 
-**Vaporwave** matches the [Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode)
-VS Code theme: the same terminal colours, and shell syntax highlighting that follows its
-token colours (keywords lilac, strings mint, commands aqua, numbers pink, types lemon,
-parameters peach).
+**Vaporwave** follows the [Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode)
+VS Code theme: the same hues, and shell syntax highlighting that follows its token colours
+(keywords lilac, strings mint, commands aqua, numbers pink, types lemon, parameters peach).
+The terminal colours are more saturated than the VS Code theme's pastels, so they stand out
+against the bright artwork and give the glow a clear colour to work with.
 
 A theme switch updates `settings.json` (Terminal applies it to open windows straight away),
 saves the choice for new shells, and recolours the current shell's prompt, syntax
@@ -88,22 +89,22 @@ The band's colour and darkness are the theme's `shadow` in `themes/<name>.json`;
 `.\tools\Build-Themes.ps1` writes them into those two files, because a shader can't read
 JSON.
 
-**The glow** (`theme -Glow On`) adds a faint neon halo to coloured text, like Vaporwave '95's
-glow in VS Code:
+**The glow** (`theme -Glow On`) adds neon light around coloured text:
 
 - Only saturated colours glow. Plain text in the foreground colour stays crisp, because a
   halo around every character smears it. Neon pink, aqua and mint glow; near-whites and
   greys barely do.
-- It's faint on purpose, matched to the VS Code theme by measuring a screenshot: one soft
-  halo that reaches about 5 pixels, with the pixel next to a letter getting about 10% of the
-  letter's colour. It goes around glyphs, never over them, so letters, icons and the dark text
-  inside prompt segments stay as sharp as they are with the glow off (measured: same edge
-  contrast).
+- Two layers: a tight halo that hugs the strokes, and a wide, faint bloom around it. The
+  glow's colour is pushed towards the pure hue, so it reads as coloured light, not a pale
+  wash.
+- It stays off the glyphs and out of a thin gap around them, so it never fills the holes
+  inside letters (a, e, o) or the space between strokes. Letters, icons and the dark text
+  inside prompt segments stay as sharp as they are with the glow off.
 
 Neither animates, so Terminal only redraws when the text changes and there's no idle GPU
 cost. Both skip their sampling wherever it can't change the pixel (the shadow under text,
 the halo on glyphs). Tune them with the constants at the top of `neon.hlsli` (shadow reach,
-glow strength, radius, saturation cut-off) and the theme's `shadow`. Terminal compiles the shader when a window
+the glow's core and bloom strength and radius, its gap, saturation cut-off) and the theme's `shadow`. Terminal compiles the shader when a window
 opens, so open a new window to see an edit.
 
 ### Backgrounds
@@ -372,7 +373,7 @@ glow included), and closes it.
 
 ## Credits
 
-- Vaporwave colours from the [Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode) VS Code theme.
+- Vaporwave colours after the [Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode) VS Code theme.
 - [Oh My Posh](https://ohmyposh.dev), [Nerd Fonts](https://www.nerdfonts.com) and the [Windows Terminal](https://github.com/microsoft/terminal) docs:
   [custom prompt setup](https://learn.microsoft.com/en-us/windows/terminal/tutorials/custom-prompt-setup),
   [settings schema](https://github.com/microsoft/terminal/blob/main/doc/cascadia/profiles.schema.json),
