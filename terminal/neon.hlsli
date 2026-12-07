@@ -29,7 +29,8 @@
 // barely do. It has two layers, each a Gaussian halo sampled on a Vogel
 // disk (a golden-angle spiral): a tight core that hugs the strokes and a
 // wide, faint bloom around it. Its colour is pushed towards the pure hue, so
-// it reads as coloured light rather than a pale wash. It is kept off glyphs
+// it reads as coloured light rather than a pale wash, and light hues (yellow,
+// mint) are toned down so they glow as brightly as magenta, not brighter. It is kept off glyphs
 // and out of a thin gap around them (GLOW_GAP): a halo laid inside the holes
 // of letters (the counters of a, e, o) or between strokes turns text to mush.
 // Letters, icons and the dark text inside prompt segments stay as sharp as
@@ -65,6 +66,7 @@ cbuffer PixelShaderSettings {
 #define BLOOM_RADIUS   10.0   // its reach, in DIPs
 #define GLOW_GAP       0.9    // no glow within this distance of a glyph, in DIPs: keeps the holes in letters dark
 #define GLOW_VIVID     0.7    // 0 to 1: how far the glow's colour is pushed towards its pure hue
+#define GLOW_LUMA      0.38   // hues brighter than this (yellow, mint, cyan) glow only as bright as it, not like a highlighter
 #define SAT_LOW        0.20   // saturation below this: no glow
 #define SAT_HIGH       0.55   // saturation above this: full glow
 #define FILL_LOW       0.45   // neighbourhood this full of colour: start fading the glow
@@ -137,14 +139,20 @@ float4 Halo(float2 uv, float radiusPx, const int taps)
     return sum / total;
 }
 
-// The glow's colour pushed towards its pure hue, keeping its brightness, so
-// a pastel glows as the colour it hints at instead of a greyish wash.
+// The glow's colour pushed towards its pure hue, so a pastel glows as the
+// colour it hints at instead of a greyish wash, with light hues toned down.
 float3 Vivid(float3 c)
 {
     float hi = max(c.r, max(c.g, c.b));
     float lo = min(c.r, min(c.g, c.b));
     float3 pure = (c - lo) * (hi / max(hi - lo, 0.0001));
-    return lerp(c, pure, GLOW_VIVID);
+    float3 v    = lerp(c, pure, GLOW_VIVID);
+
+    // A light hue at full strength floods the gaps between letters, while a
+    // dark one (magenta, red) barely shows. Judge the hue at full brightness
+    // (v / hi) and scale the light ones down to GLOW_LUMA.
+    float luma = dot(v / max(hi, 0.0001), float3(0.2126, 0.7152, 0.0722));
+    return v * min(1.0, GLOW_LUMA / max(luma, 0.0001));
 }
 
 // How much of this pixel is a glyph or a coloured cell, 0 to 1. With a
