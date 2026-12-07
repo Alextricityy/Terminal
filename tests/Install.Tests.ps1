@@ -73,7 +73,7 @@ Describe 'Set-TerminalTheme' {
         (Get-DTState).theme | Should -Be 'vaporwave'
         (Get-DTState).glow | Should -BeTrue
         $env:DEV_TERMINAL_THEME | Should -Be 'vaporwave'
-        $env:FZF_DEFAULT_OPTS | Should -Match 'bg:#0A0A1F'
+        $env:FZF_DEFAULT_OPTS | Should -Match 'bg:#16052F'
     }
     It 'changes only what it is asked to' {
         Set-TerminalTheme Vaporwave -Glow On 6>$null

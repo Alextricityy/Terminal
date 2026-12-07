@@ -12,6 +12,7 @@
     # module to find out what it has.
     FunctionsToExport    = @(
         'Set-TerminalTheme'
+        'Show-TerminalTheme'
         'Update-TerminalSettings'
         'Merge-TerminalSettings'
         'Resolve-DTTheme'
