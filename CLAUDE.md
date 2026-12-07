@@ -19,6 +19,8 @@ Invoke-ScriptAnalyzer -Path <file> -Settings ./PSScriptAnalyzerSettings.psd1
 ./Install-DevTerminal.ps1 -WhatIfOnly        # dry run against the real machine
 ```
 
+For any theme, art or shader change, follow the `theme-edit` skill (`.claude/skills/theme-edit/SKILL.md`).
+
 Don't run the installer or `Set-TerminalTheme` without `-WhatIfOnly` just to test: they change the live Terminal settings, `$PROFILE` and git config. The Pester tests are safe. The end-to-end ones redirect `$env:LOCALAPPDATA` to a temp dir.
 
 ## Architecture
