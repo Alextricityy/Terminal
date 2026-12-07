@@ -15,7 +15,7 @@
 
 $ProfileStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 
-# The repo this file lives in, and the active theme (Outrun, Vaporwave, ...).
+# The repo this file lives in, and the active theme (Outrun, Vaporwave, Cyberpunk).
 $Global:DevTerminalRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $DevTerminalRoot 'lib\Session.ps1')
 $DevTerminalState = Get-DTState
@@ -502,6 +502,8 @@ function wtconf   { & $env:EDITOR.Split(' ')[0] (Get-TerminalSettingsPath) }
 # `theme vaporwave`, `theme -Glow On`, `theme outrun -Background Static`; no
 # arguments shows the current settings. Autoloads lib\DevTerminal (see above).
 Set-Alias theme Set-TerminalTheme
+# `palette` shows the active theme's colours, `palette cyberpunk` another theme's.
+Set-Alias palette Show-TerminalTheme
 
 function Get-Port {
     <# Show what is listening on a port -- the "port 3000 is in use" fixer. #>

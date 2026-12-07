@@ -6,12 +6,14 @@ over the 40 frames the grid advances by exactly one line spacing, and every
 other moving part (star twinkle) completes a whole number of cycles, so
 frame 40 would be identical to frame 0.
 
-The scene is drawn in vivid neon, then graded (see grade()) to the
-brightness it is shown at. Terminal shows the result at full opacity, so it
-keeps its colour: dimming a bright image with a low opacity instead blends
-every colour towards the background and turns it grey (orange turns brown).
-Text stays readable over it because the terminal shader draws a dark shadow
-behind text (terminal/neon.hlsli), not because the art is dark.
+The scene is drawn in vivid neon, then graded (see grade()) so nothing is
+glaring, keeping hue and saturation. Terminal shows it at the theme's
+background opacity (themes/vaporwave.json, about a third), blended over the
+near-black scheme background: that scrim keeps the art behind text as
+atmosphere, and the terminal shader's dark text shadow
+(terminal/neon.hlsli) does the rest. Over near-black, a low opacity darkens
+colours without greying them, which is why the sun avoids yellow and orange
+(they turn olive and brown when darkened).
 
     python -m pip install -r tools/backgrounds/requirements.txt
     python tools/backgrounds/vaporwave.py

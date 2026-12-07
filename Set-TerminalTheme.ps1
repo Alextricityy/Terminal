@@ -12,7 +12,7 @@
     re-runs itself in pwsh.
 
 .PARAMETER Name
-    Theme to switch to: a file name in themes\ (outrun, vaporwave).
+    Theme to switch to: a file name in themes\ (outrun, vaporwave, cyberpunk).
 
 .PARAMETER Glow
     On or Off: the neon glow pixel shader.

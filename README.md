@@ -1,18 +1,23 @@
-# dev-terminal: Outrun and Vaporwave for Windows Terminal
+# dev-terminal: neon themes for Windows Terminal
 
 A Windows Terminal and PowerShell 7 setup for Node/TypeScript and .NET/C# work,
-with two switchable retro themes, animated backgrounds and an optional neon glow.
+with three switchable neon themes (Outrun, Vaporwave and Cyberpunk), animated
+backgrounds and an optional glow.
 
-![Vaporwave with the glow on](docs/vaporwave-glow.png)
+![Vaporwave with the glow on](docs/vaporwave.png)
 *Vaporwave, glow on.*
 
-![Outrun](docs/outrun.png)
-*Outrun, glow off.*
+![Outrun with the glow on](docs/outrun.png)
+*Outrun, glow on.*
+
+![Cyberpunk with the glow on](docs/cyberpunk.png)
+*Cyberpunk, glow on.*
 
 ```powershell
 theme vaporwave        # switch theme: open windows change immediately
 theme -Glow On         # neon glow on coloured text
 theme outrun -Background Static
+palette cyberpunk      # show a theme's colours without switching to it
 ```
 
 ## Install
@@ -32,7 +37,7 @@ if needed and continues there. Options:
 
 | Flag | Effect |
 |---|---|
-| `-Theme Vaporwave` | start with Vaporwave (default Outrun) |
+| `-Theme Vaporwave` | start with Vaporwave or Cyberpunk (default Outrun) |
 | `-Glow On` | start with the glow on |
 | `-Background Static` / `None` | still image, or no image |
 | `-SkipTools` `-SkipFont` `-SkipModules` `-SkipConfig` | skip a stage |
@@ -56,17 +61,33 @@ if needed and continues there. Options:
 
 Each theme has three colour schemes, so you can tell at a glance which kind of shell you're in:
 
-| | Outrun | Vaporwave |
-|---|---|---|
-| **Main** (pwsh, with the background) | `#1A0B2E` night purple | `#19122A` dusk violet |
-| **Admin** (elevated pwsh) | `#33061F` crimson | `#3B0F2E` plum |
-| **Night** (VS devshell, WSL, Node REPL, Windows PowerShell) | `#120726` | `#120C20` |
-| Accents | hot pink `#FF2D95`, cyan `#2EF0FF`, mint `#3EE8B5`, amber `#FFC857` | pink `#FF8AD8`, aqua `#62D6FF`, mint `#8AF5C8`, lemon `#FFF0A6`, lilac `#BF8BFF` |
+| | Outrun | Vaporwave | Cyberpunk |
+|---|---|---|---|
+| **Main** (pwsh, with the background) | `#0E0A1F` twilight indigo | `#120C26` violet-navy | `#080C12` obsidian |
+| **Admin** (elevated pwsh) | `#260720` crimson | `#2C0A2C` plum | `#1C0610` blood red |
+| **Night** (VS devshell, WSL, Node REPL, Windows PowerShell) | `#080614` | `#0B0718` | `#05080C` |
+| Lead colours | sunset amber `#FFB224`, hot magenta `#FF4FD0`, electric cyan `#1AF0FF` | neon orchid `#D45CFF`, magenta `#FF5CD6`, electric teal `#24F2F2` | emerald `#1FFF7A`, lime `#B5FF3D`, ice cyan `#00E5FF` |
+| Art (opacity) | a sunset over a grid (25%) | a palm-tree sunset (32%) | wireframe mountains, a striped sun and a green grid (40%) |
 
-**Vaporwave** matches the [Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode)
-VS Code theme: the same terminal colours, and shell syntax highlighting that follows its
-token colours (keywords lilac, strings mint, commands aqua, numbers pink, types lemon,
-parameters peach).
+**Outrun** (the default) is Outrun 1986: a twilight-indigo night with blazing sunset amber
+and gold, hot magenta and coral, electric cyan highlights and warm off-white text.
+
+**Vaporwave** is the playful one: neon orchid, magenta and electric teal with lavender-white
+text over a night palm-tree sunset, with mint, lemon and peach accents. Shell syntax
+highlighting follows the [Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode) VS
+Code theme's token roles (keywords orchid, strings mint, commands teal, numbers pink, types
+lemon, parameters peach).
+
+**Cyberpunk** is the dark, hard-edged one: matrix emerald, lime and ice cyan on obsidian,
+with magenta and amber for alerts and branches, cool white text, lime strings and green
+commands.
+
+All three share one colour hierarchy, so the prompt reads the same in each: the OS badge is
+the theme's pink (primary), the path its cyan (secondary), git its purple, turning yellow
+when the tree is dirty, blue when ahead, orange when behind and red when diverged; the
+status is green, or red after a failure. `palette` prints a theme's 16 colours, those prompt
+roles and a highlighted command line, all in 24-bit colour, so `palette cyberpunk` shows a
+theme before you switch to it.
 
 A theme switch updates `settings.json` (Terminal applies it to open windows straight away),
 saves the choice for new shells, and recolours the current shell's prompt, syntax
@@ -79,36 +100,37 @@ the profile, use `.\Set-TerminalTheme.ps1`, which takes the same arguments.
 Windows Terminal has no CSS, so both effects are a pixel shader that Terminal runs over each
 frame it draws. The shared code is [`terminal/neon.hlsli`](terminal/neon.hlsli).
 
-**The text shadow** is what lets the background art be bright. Behind each line of text, the
+**The text shadow** keeps text crisp over the background art. Behind each line of text, the
 shader lays a soft dark band, so every colour stays readable even over the sun, while the art
-shows at full strength everywhere else. The band follows whole lines and bridges the gaps
+shows at the theme's opacity everywhere else. The band follows whole lines and bridges the gaps
 between words rather than outlining each letter. It's on whenever a background image is:
 `terminal/<theme>-shadow.hlsl` with the glow off, `terminal/<theme>-glow.hlsl` with it on.
 The band's colour and darkness are the theme's `shadow` in `themes/<name>.json`;
 `.\tools\Build-Themes.ps1` writes them into those two files, because a shader can't read
 JSON.
 
-**The glow** (`theme -Glow On`) adds a faint neon halo to coloured text, like Vaporwave '95's
-glow in VS Code:
+**The glow** (`theme -Glow On`) adds neon light around coloured text:
 
 - Only saturated colours glow. Plain text in the foreground colour stays crisp, because a
   halo around every character smears it. Neon pink, aqua and mint glow; near-whites and
   greys barely do.
-- It's faint on purpose, matched to the VS Code theme by measuring a screenshot: one soft
-  halo that reaches about 5 pixels, with the pixel next to a letter getting about 10% of the
-  letter's colour. It goes around glyphs, never over them, so letters, icons and the dark text
-  inside prompt segments stay as sharp as they are with the glow off (measured: same edge
-  contrast).
+- Two layers: a tight halo that hugs the strokes, and a wide, faint bloom around it. The
+  glow's colour is pushed towards the pure hue, so it reads as coloured light, not a pale
+  wash.
+- It stays off the glyphs and out of a thin gap around them, so it never fills the holes
+  inside letters (a, e, o) or the space between strokes. Letters, icons and the dark text
+  inside prompt segments stay as sharp as they are with the glow off.
 
 Neither animates, so Terminal only redraws when the text changes and there's no idle GPU
 cost. Both skip their sampling wherever it can't change the pixel (the shadow under text,
 the halo on glyphs). Tune them with the constants at the top of `neon.hlsli` (shadow reach,
-glow strength, radius, saturation cut-off) and the theme's `shadow`. Terminal compiles the shader when a window
+the glow's core and bloom strength and radius, its gap, saturation cut-off) and the theme's `shadow`. Terminal compiles the shader when a window
 opens, so open a new window to see an edit.
 
 ### Backgrounds
 
-The art is 960×540 and loops seamlessly over 40 frames: the grid moves by exactly one line
+Outrun's and Vaporwave's art is 960×540 and Cyberpunk's 1280×720 (thin wireframe lines
+need the extra pixels). All three loop seamlessly over 40 frames: the grid moves by exactly one line
 spacing per loop, so the last frame flows into the first with no jump. Only the main pwsh
 profile has a background. The whole point of the separate admin and night schemes is that
 those shells look different at a glance.
@@ -126,15 +148,16 @@ Every terminal colour is checked against what is really behind it: the brightest
 artwork (the sun), composited over the scheme background at the theme's opacity, then
 darkened by the text shadow (the theme's `shadow`). Checking against the
 flat background would be optimistic, because text that crosses the sun still has to be
-readable. Foreground and ANSI colours reach WCAG AA for normal text (4.5:1). The
-exceptions reach AA for large text (3:1): the accents (Outrun's red, blue and purple;
-Vaporwave's red), and `brightBlack` in both themes, which is meant to be dim.
+readable. Every foreground and ANSI colour in all three themes reaches WCAG AA for normal
+text (4.5:1), `brightBlack` included, so comments, hints and history predictions stay
+readable in a bright room. No theme lists any `accents` (colours allowed 3:1).
 `tools/Test-Contrast.ps1` prints the full table, and CI runs it.
 
-Outrun's art is shown at 20% opacity. Vaporwave's is shown at 100%:
-`tools/backgrounds/vaporwave.py` draws it in full neon and grades it to its final
-brightness itself, keeping hue and saturation. Dimming with a low opacity instead blends
-every colour towards the background, which turns neon grey and warm colours brown.
+The art is a scrim, not a layer: each theme shows it at a low opacity (Outrun 25%, Vaporwave
+32%, Cyberpunk 40%) over a near-black scheme background, so the sun, grid and palms are
+atmosphere behind `git log` and `ls`. Blending towards near-black darkens colours without
+greying them. Even with no text shadow at all, every colour stays above 3:1 over the
+brightest part of the art. For more art, raise it with `theme -Opacity 0.6`.
 
 ## What gets installed
 
@@ -232,7 +255,8 @@ then re-run the installer with `-SkipTools -SkipFont -SkipModules`.
 
 ## Commands the profile adds
 
-**Theme**: `theme [outrun|vaporwave] [-Glow On|Off] [-Background Animated|Static|None] [-Opacity 0.2]`
+**Theme**: `theme [outrun|vaporwave|cyberpunk] [-Glow On|Off] [-Background Animated|Static|None] [-Opacity 0.2]`;
+`palette [name]` shows a theme's colours (the current one by default)
 
 **Git**: `gs` `gd` `gds` `ga` `gaa` `gc <msg>` `gca` `gco` `gcb` `gp` `gpf` `gpl`
 `gf` `gl` `gsw` `gst` `gstp` `gwip` `gundo`
@@ -349,11 +373,12 @@ Invoke-Pester ./tests                     # everything below, plus merge/install
 The tests never touch your real settings: the end-to-end ones run against a fake
 `%LOCALAPPDATA%`.
 
-**Regenerating the Vaporwave background**:
+**Regenerating the Vaporwave and Cyberpunk backgrounds**:
 
 ```powershell
 python -m pip install -r tools/backgrounds/requirements.txt
 python tools/backgrounds/vaporwave.py
+python tools/backgrounds/cyberpunk.py
 ```
 
 The Outrun artwork predates this repo and its generator isn't included.
@@ -372,7 +397,7 @@ glow included), and closes it.
 
 ## Credits
 
-- Vaporwave colours from the [Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode) VS Code theme.
+- Vaporwave's syntax colours follow the [Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode) VS Code theme.
 - [Oh My Posh](https://ohmyposh.dev), [Nerd Fonts](https://www.nerdfonts.com) and the [Windows Terminal](https://github.com/microsoft/terminal) docs:
   [custom prompt setup](https://learn.microsoft.com/en-us/windows/terminal/tutorials/custom-prompt-setup),
   [settings schema](https://github.com/microsoft/terminal/blob/main/doc/cascadia/profiles.schema.json),
