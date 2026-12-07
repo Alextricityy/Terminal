@@ -63,23 +63,24 @@ Each theme has three colour schemes, so you can tell at a glance which kind of s
 
 | | Outrun | Vaporwave | Cyberpunk |
 |---|---|---|---|
-| **Main** (pwsh, with the background) | `#08051A` deep night | `#16052F` dusk violet | `#050812` black-blue |
-| **Admin** (elevated pwsh) | `#2A0420` crimson | `#36082E` plum | `#1A0410` blood red |
-| **Night** (VS devshell, WSL, Node REPL, Windows PowerShell) | `#050312` | `#0F0322` | `#03050C` |
-| Lead colours | neon pink `#FF35C5`, electric cyan `#00F5FF`, purple `#A855FF` | candy pink `#FF6AD5`, aqua `#36FFE5`, lilac `#B967FF` | acid green `#00FF66`, ice cyan `#00E5FF`, magenta `#FF00A8` |
-| Art | a sunset over a grid, dimmed | a palm-tree sunset | wireframe mountains, a striped sun and a green grid |
+| **Main** (pwsh, with the background) | `#0E0A1F` twilight indigo | `#120C26` violet-navy | `#080C12` obsidian |
+| **Admin** (elevated pwsh) | `#260720` crimson | `#2C0A2C` plum | `#1C0610` blood red |
+| **Night** (VS devshell, WSL, Node REPL, Windows PowerShell) | `#080614` | `#0B0718` | `#05080C` |
+| Lead colours | sunset amber `#FFB224`, hot magenta `#FF4FD0`, electric cyan `#1AF0FF` | neon orchid `#D45CFF`, magenta `#FF5CD6`, electric teal `#24F2F2` | emerald `#1FFF7A`, lime `#B5FF3D`, ice cyan `#00E5FF` |
+| Art (opacity) | a sunset over a grid (25%) | a palm-tree sunset (32%) | wireframe mountains, a striped sun and a green grid (40%) |
 
-**Outrun** (the default) is Outrun 1986: a deep night with hot pink, electric cyan and
-laser blue, electric green for success and acid yellow for warnings.
+**Outrun** (the default) is Outrun 1986: a twilight-indigo night with blazing sunset amber
+and gold, hot magenta and coral, electric cyan highlights and warm off-white text.
 
-**Vaporwave** is the playful one: candy pink, aqua and lilac over a bright palm-tree sunset,
-with mint, lemon and peach accents. Shell syntax highlighting follows the
-[Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode) VS Code theme's token
-roles (keywords lilac, strings mint, commands aqua, numbers pink, types lemon, parameters
-peach).
+**Vaporwave** is the playful one: neon orchid, magenta and electric teal with lavender-white
+text over a night palm-tree sunset, with mint, lemon and peach accents. Shell syntax
+highlighting follows the [Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode) VS
+Code theme's token roles (keywords orchid, strings mint, commands teal, numbers pink, types
+lemon, parameters peach).
 
-**Cyberpunk** is the dark, hard-edged one: acid green, ice cyan and magenta on a black-blue
-night, with acid-yellow strings and green commands.
+**Cyberpunk** is the dark, hard-edged one: matrix emerald, lime and ice cyan on obsidian,
+with magenta and amber for alerts and branches, cool white text, lime strings and green
+commands.
 
 All three share one colour hierarchy, so the prompt reads the same in each: the OS badge is
 the theme's pink (primary), the path its cyan (secondary), git its purple, turning yellow
@@ -99,9 +100,9 @@ the profile, use `.\Set-TerminalTheme.ps1`, which takes the same arguments.
 Windows Terminal has no CSS, so both effects are a pixel shader that Terminal runs over each
 frame it draws. The shared code is [`terminal/neon.hlsli`](terminal/neon.hlsli).
 
-**The text shadow** is what lets the background art be bright. Behind each line of text, the
+**The text shadow** keeps text crisp over the background art. Behind each line of text, the
 shader lays a soft dark band, so every colour stays readable even over the sun, while the art
-shows at full strength everywhere else. The band follows whole lines and bridges the gaps
+shows at the theme's opacity everywhere else. The band follows whole lines and bridges the gaps
 between words rather than outlining each letter. It's on whenever a background image is:
 `terminal/<theme>-shadow.hlsl` with the glow off, `terminal/<theme>-glow.hlsl` with it on.
 The band's colour and darkness are the theme's `shadow` in `themes/<name>.json`;
@@ -147,16 +148,16 @@ Every terminal colour is checked against what is really behind it: the brightest
 artwork (the sun), composited over the scheme background at the theme's opacity, then
 darkened by the text shadow (the theme's `shadow`). Checking against the
 flat background would be optimistic, because text that crosses the sun still has to be
-readable. Foreground and ANSI colours reach WCAG AA for normal text (4.5:1). The
-exceptions reach AA for large text (3:1): the accents (Outrun's and Cyberpunk's red, blue
-and purple; Vaporwave's red and purple), and `brightBlack` in every theme, which is meant to
-be dim.
+readable. Every foreground and ANSI colour in all three themes reaches WCAG AA for normal
+text (4.5:1), `brightBlack` included, so comments, hints and history predictions stay
+readable in a bright room. No theme lists any `accents` (colours allowed 3:1).
 `tools/Test-Contrast.ps1` prints the full table, and CI runs it.
 
-Outrun's art is shown at 20% opacity. Vaporwave's and Cyberpunk's are shown at 100%:
-their generators in `tools/backgrounds/` draw them in full colour and grade them to their
-final brightness themselves, keeping hue and saturation. Dimming with a low opacity instead blends
-every colour towards the background, which turns neon grey and warm colours brown.
+The art is a scrim, not a layer: each theme shows it at a low opacity (Outrun 25%, Vaporwave
+32%, Cyberpunk 40%) over a near-black scheme background, so the sun, grid and palms are
+atmosphere behind `git log` and `ls`. Blending towards near-black darkens colours without
+greying them. Even with no text shadow at all, every colour stays above 3:1 over the
+brightest part of the art. For more art, raise it with `theme -Opacity 0.6`.
 
 ## What gets installed
 
