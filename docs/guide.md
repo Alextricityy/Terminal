@@ -9,15 +9,15 @@ Each theme has a colour scheme per kind of shell (its *role*), so you can tell a
 one you're in. Admin, remote and agent tabs also take the role's colour, so they stand out in the
 tab row too:
 
-| | Outrun | Vaporwave | Cyberpunk |
-|---|---|---|---|
-| **Main** (pwsh, with the background) | `#0E0A1F` twilight indigo | `#120C26` violet-navy | `#080C12` obsidian |
-| **Admin** (elevated pwsh), tab | `#260720` crimson, tab `#8A1538` | `#2C0A2C` plum, tab `#7A1F5C` | `#1C0610` blood red, tab `#7A0F2E` |
-| **Night** (VS devshell, WSL, Node REPL, Windows PowerShell) | `#080614` | `#0B0718` | `#05080C` |
-| **Remote** (SSH), tab | `#1F120A` ember, tab `#8A4A0E` | `#22130F` dusk, tab `#8A4A2E` | `#1A1204` rust, tab `#7A5508` |
-| **Agent** (Claude Code), tab | `#06161D` deep cyan, tab `#0E6474` | `#071A22` deep teal, tab `#16707A` | `#04161A` deep sea, tab `#0E6E3A` |
-| Lead colours | sunset amber `#FFB224`, hot magenta `#FF4FD0`, electric cyan `#1AF0FF` | neon orchid `#D45CFF`, magenta `#FF5CD6`, electric teal `#24F2F2` | emerald `#1FFF7A`, lime `#B5FF3D`, ice cyan `#00E5FF` |
-| Art (opacity) | a sunset over a grid (25%) | a palm-tree sunset (32%) | wireframe mountains, a striped sun and a green grid (40%) |
+| | Outrun | Vaporwave | Cyberpunk | Vaporwave '95 |
+|---|---|---|---|---|
+| **Main** (pwsh, with the background) | `#0E0A1F` twilight indigo | `#120C26` violet-navy | `#080C12` obsidian | `#19122A` deep violet |
+| **Admin** (elevated pwsh), tab | `#260720` crimson, tab `#8A1538` | `#2C0A2C` plum, tab `#7A1F5C` | `#1C0610` blood red, tab `#7A0F2E` | `#280D29` plum, tab `#7A1F5C` |
+| **Night** (VS devshell, WSL, Node REPL, Windows PowerShell) | `#080614` | `#0B0718` | `#05080C` | `#120D1F` |
+| **Remote** (SSH), tab | `#1F120A` ember, tab `#8A4A0E` | `#22130F` dusk, tab `#8A4A2E` | `#1A1204` rust, tab `#7A5508` | `#24150F` dusk, tab `#8A4A2E` |
+| **Agent** (Claude Code), tab | `#06161D` deep cyan, tab `#0E6474` | `#071A22` deep teal, tab `#16707A` | `#04161A` deep sea, tab `#0E6E3A` | `#0A1A21` deep teal, tab `#16707A` |
+| Lead colours | sunset amber `#FFB224`, hot magenta `#FF4FD0`, electric cyan `#1AF0FF` | neon orchid `#D45CFF`, magenta `#FF5CD6`, electric teal `#24F2F2` | emerald `#1FFF7A`, lime `#B5FF3D`, ice cyan `#00E5FF` | pastel pink `#FF8AD8`, sky `#62D6FF`, mint `#8AF5C8` |
+| Art (opacity) | a sunset over a grid (25%) | a palm-tree sunset (32%) | wireframe mountains, a striped sun and a green grid (40%) | none: flat |
 
 **Outrun** (the default) is Outrun 1986: a twilight-indigo night with blazing sunset amber
 and gold, hot magenta and coral, electric cyan highlights and warm off-white text.
@@ -31,6 +31,17 @@ lemon, parameters peach).
 **Cyberpunk** is the dark, hard-edged one: matrix emerald, lime and ice cyan on obsidian,
 with magenta and amber for alerts and branches, cool white text, lime strings and green
 commands.
+
+**Vaporwave '95** is the flat one: no background art, just the
+[Vaporwave '95](https://github.com/Alextricityy/vaporwave-vscode) VS Code theme's colours, so
+the terminal matches the editor. Its 16 colours are the VS Code theme's integrated-terminal
+colours (pastel pink, sky, mint, lemon and aqua on `#19122A`), except `brightBlack`, which is
+the VS Code theme's comment colour `#8B7AAE` (its `#75649A` is too faint to read at 4.5:1).
+Shell syntax and the prompt use the VS Code token colours: keywords orchid `#BF8BFF`, strings
+mint, commands and operators sky, numbers pink, types lemon, parameters peach `#FFBFA3`,
+members lilac `#C7B8FF`. It ignores `-Background` and `-Opacity`, since there's nothing to
+show. The glow still works if you want it: `theme vaporwave95 -Glow Off` for a fully flat
+look, `-Glow On` for neon over the plain background, like the VS Code theme's own glow.
 
 All three share one colour hierarchy, so the prompt reads the same in each: the OS badge is
 the theme's pink (primary), the path its cyan (secondary), git its purple, turning yellow
@@ -110,10 +121,11 @@ Every terminal colour is checked against what is really behind it: the brightest
 artwork (the sun), composited over the scheme background at the theme's opacity, then
 darkened by the text shadow (the theme's `shadow`). Checking against the
 flat background would be optimistic, because text that crosses the sun still has to be
-readable. Every foreground and ANSI colour in all three themes reaches WCAG AA for normal
+readable. Every foreground and ANSI colour in every theme reaches WCAG AA for normal
 text (4.5:1), `brightBlack` included, so comments, hints and history predictions stay
 readable in a bright room. No theme lists any `accents` (colours allowed 3:1).
-`tools/Test-Contrast.ps1` prints the full table, and CI runs it.
+`tools/Test-Contrast.ps1` prints the full table, and CI runs it. Vaporwave '95 has no art, so
+it's checked against its flat backgrounds.
 
 The art is a scrim, not a layer: each theme shows it at a low opacity (Outrun 25%, Vaporwave
 32%, Cyberpunk 40%) over a near-black scheme background, so the sun, grid and palms are
@@ -210,7 +222,7 @@ other profile.
 
 ## Commands the profile adds
 
-**Theme**: `theme [outrun|vaporwave|cyberpunk] [-Glow On|Off] [-Background Animated|Static|None] [-Opacity 0.2] [-Dim On|Off]`;
+**Theme**: `theme [outrun|vaporwave|cyberpunk|vaporwave95] [-Glow On|Off] [-Background Animated|Static|None] [-Opacity 0.2] [-Dim On|Off]`;
 `palette [name]` shows a theme's colours (the current one by default), including each role's
 background and tab colour
 

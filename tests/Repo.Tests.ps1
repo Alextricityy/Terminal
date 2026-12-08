@@ -163,7 +163,8 @@ Describe 'Theme <Name>' -ForEach $ThemeNames {
             foreach ($v in $section.Values) { $v | Should -Match $hex }
         }
     }
-    It 'has its background images' {
+    It 'has its background images, if it has art' {
+        if (-not $t.Contains('background')) { return }   # a flat theme, like Vaporwave '95
         Join-Path $Root "themes\$($t.background.animated)" | Should -Exist
         Join-Path $Root "themes\$($t.background.static)" | Should -Exist
     }

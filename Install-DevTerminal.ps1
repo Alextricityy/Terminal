@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
     Sets up Windows Terminal + PowerShell 7 for Node/TypeScript and .NET/C#
-    work, with the Outrun, Vaporwave and Cyberpunk themes.
+    work, with the Outrun, Vaporwave, Cyberpunk and Vaporwave '95 themes.
 
 .DESCRIPTION
     1. Tools      CLI tools via winget (fzf, zoxide, ripgrep, bat, eza, delta,
@@ -27,7 +27,7 @@
     and re-runs itself there, passing on all arguments.
 
 .PARAMETER Theme
-    Theme to start with: outrun (default), vaporwave or cyberpunk. Switch later with `theme`;
+    Theme to start with: outrun (default), vaporwave, cyberpunk or vaporwave95. Switch later with `theme`;
     preview one first with `palette <name>`.
 
 .PARAMETER Glow
@@ -227,7 +227,7 @@ Write-Host @'
 Open a new Windows Terminal tab. If you installed the font, quit Terminal
 completely first (every window): fonts are only picked up at start.
 
-  theme vaporwave        switch theme: outrun, vaporwave, cyberpunk (Terminal updates live)
+  theme vaporwave        switch theme: outrun, vaporwave, cyberpunk, vaporwave95 (Terminal updates live)
   palette cyberpunk      show a theme's colours without switching
   theme -Glow On         neon glow
   theme -Background Static | None

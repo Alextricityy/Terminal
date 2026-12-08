@@ -229,6 +229,13 @@ Describe 'Set-TerminalTheme' {
     It 'reports the current settings with no arguments' {
         (Set-TerminalTheme).Theme | Should -Be 'Outrun'
     }
+    It 'reports no background for a theme without art' {
+        Set-TerminalTheme Vaporwave95 6>$null
+        $now = Set-TerminalTheme
+        $now.Theme | Should -Be 'Vaporwave ''95'
+        $now.Background | Should -BeLike 'None*'
+        ((Read-DTJson $wt).profiles.list | Where-Object name -eq 'PowerShell').Contains('backgroundImage') | Should -BeFalse
+    }
 }
 
 Describe 'Uninstalling' {

@@ -177,10 +177,16 @@ function Set-DTStateChoice {
 }
 
 function Format-DTState {
-    <# One line describing the state: "Outrun, glow off, background animated, dim on". #>
+    <#
+        One line describing the state: "Outrun, glow off, background animated, dim on".
+        A theme without art (no "background" in its file) shows none, whatever the setting.
+    #>
     param([Parameter(Mandatory)]$State, [string]$ThemeName = $State.theme)
     $onOff = { param($v) if ($v) { 'on' } else { 'off' } }
-    '{0}, glow {1}, background {2}, dim {3}' -f $ThemeName, (& $onOff $State.glow), $State.background, (& $onOff $State.dim)
+    $path = Join-Path (Get-DTRoot) "themes\$($State.theme).json"
+    $art = -not (Test-Path $path) -or (Get-DTThemeData $State.theme).PSObject.Properties['background']
+    $background = if ($art) { $State.background } else { 'none (no art in this theme)' }
+    '{0}, glow {1}, background {2}, dim {3}' -f $ThemeName, (& $onOff $State.glow), $background, (& $onOff $State.dim)
 }
 
 #endregion
@@ -312,6 +318,8 @@ function Set-DTThemeFields {
 
         Unfocused: with dim on, the theme's dim shader and fainter art while the
         pane doesn't have focus. Other unfocusedAppearance keys are left alone.
+
+        A theme without a "background" (no art) shows none, whatever the background setting.
     #>
     param(
         [System.Collections.IDictionary]$Entry,
@@ -325,12 +333,12 @@ function Set-DTThemeFields {
     $Entry['colorScheme'] = $Theme.SchemeNames[$Role]
     if ($HasTab -and $Theme.Tabs -and $Theme.Tabs[$Role]) { $Entry['tabColor'] = $Theme.Tabs[$Role] }
 
-    $bg = $Theme.Data.background
+    $bg = $Theme.Data['background']   # strict mode: a theme without art has none
     $file = $null
-    if ($HasBackground) {
+    if ($HasBackground -and $bg) {
         $file = switch ($State.background) { 'static' { $bg.static } 'none' { $null } default { $bg.animated } }
     }
-    $opacity = if ($null -ne $State.opacity) { [double]$State.opacity } else { [double]$bg.opacity }
+    $opacity = if ($null -ne $State.opacity) { [double]$State.opacity } elseif ($bg) { [double]$bg.opacity } else { 0.0 }
 
     if ($State.glow) { $Entry[$script:ShaderKey] = $Theme.Shaders.glow }
     elseif ($file)   { $Entry[$script:ShaderKey] = $Theme.Shaders.shadow }
@@ -787,7 +795,8 @@ function Remove-TerminalSettings {
             'terminal\glow.hlsl', 'terminal\shadow.hlsl'
             foreach ($t in $themes) {
                 foreach ($s in $t.Shaders.Values) { 'terminal\' + (Split-Path -Leaf $s) }
-                foreach ($f in @($t.Data.background.animated, $t.Data.background.static)) { if ($f) { 'themes\' + ($f -replace '/', '\') } }
+                $art = $t.Data['background']
+                if ($art) { foreach ($f in @($art.animated, $art.static)) { if ($f) { 'themes\' + ($f -replace '/', '\') } } }
             }
         )
     }
@@ -1869,11 +1878,12 @@ function Set-TerminalTheme {
 
     if (-not ($Name -or $Glow -or $Background -or $Dim -or $PSBoundParameters.ContainsKey('Opacity'))) {
         $theme = Get-DTThemeData $state.theme
+        $art = $theme.PSObject.Properties['background']   # strict mode: a theme without art has none
         [pscustomobject]@{
             Theme      = $theme.name
             Glow       = if ($state.glow) { 'On' } else { 'Off' }
-            Background = (Get-Culture).TextInfo.ToTitleCase($state.background)
-            Opacity    = if ($null -ne $state.opacity) { $state.opacity } else { "$($theme.background.opacity) (theme default)" }
+            Background = if ($art) { (Get-Culture).TextInfo.ToTitleCase($state.background) } else { 'None (no art in this theme)' }
+            Opacity    = if (-not $art) { 'n/a' } elseif ($null -ne $state.opacity) { $state.opacity } else { "$($art.Value.opacity) (theme default)" }
             Dim        = if ($state.dim) { 'On' } else { 'Off' }
             Available  = (Get-DTThemeName) -join ', '
         }

@@ -13,7 +13,8 @@
     "Brightest area" is the brightest 9x9-pixel average, roughly one glyph,
     so a single-pixel star doesn't count but the sun does. The other roles'
     schemes (admin, night, remote, agent) have no image, so they are checked
-    against their flat background.
+    against their flat background, and so is the main scheme of a theme
+    without art (no "background" in its file).
 
     Every colour must reach WCAG AA for normal text (4.5:1), except the ones the
     theme lists under "accents", which only need AA for large text (3:1). Accents
@@ -111,16 +112,16 @@ $names = if ($All -or -not $Theme) { Get-DTThemeName } else { @($Theme) }
 $rows = foreach ($name in $names) {
     $t = Resolve-DTTheme $name
     $accents = @($t.Data.accents)
-    $bg = $t.Data.background
-    $image = Join-Path (Get-DTRoot) "themes\$($bg.static -replace '/', '\')"
-    $alpha = if ($null -ne $Opacity) { $Opacity } else { [double]$bg.opacity }
+    $bg = $t.Data['background']   # strict mode: a theme without art has none
+    $image = if ($bg) { Join-Path (Get-DTRoot) "themes\$($bg.static -replace '/', '\')" }
+    $alpha = if ($null -ne $Opacity) { $Opacity } elseif ($bg) { [double]$bg.opacity } else { 0.0 }
     $shadow = @{ Opacity = [double]$t.Data.shadow.opacity; Color = ConvertFrom-Hex $t.Data.shadow.color }
 
     foreach ($role in $t.Schemes.Keys) {
         $scheme = $t.Schemes[$role]
         $backdrop = ConvertFrom-Hex $scheme.background
         $against = 'flat background'
-        if ($role -eq 'main' -and (Test-Path $image)) {
+        if ($role -eq 'main' -and $image -and (Test-Path $image)) {
             $sun = ConvertFrom-Hex (Get-BrightestPixel $image)
             $s = $shadow.Opacity
             $backdrop = [double[]](0..2 | ForEach-Object {
@@ -129,7 +130,7 @@ $rows = foreach ($name in $names) {
             })
             $against = "brightest artwork at $([Math]::Round($alpha * 100))%, under the text shadow ($([Math]::Round($s * 100))%)"
         }
-        elseif ($role -eq 'main') {
+        elseif ($role -eq 'main' -and $image) {
             Write-Warning "$($t.Name): $image not found; checking main against the flat background."
         }
 

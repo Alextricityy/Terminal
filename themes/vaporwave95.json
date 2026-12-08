@@ -1,0 +1,103 @@
+{
+  "name": "Vaporwave '95",
+  "description": "Vaporwave '95: the VS Code theme's pastels, pink, aqua and mint on deep violet, flat, with no art.",
+  "terminal": {
+    "main": {
+      "background": "#19122A",
+      "foreground": "#E6DCF7",
+      "cursorColor": "#FF8AD8",
+      "selectionBackground": "#563258",
+      "black": "#241A36",
+      "red": "#FF5C80",
+      "green": "#8AF5C8",
+      "yellow": "#FFF0A6",
+      "blue": "#62D6FF",
+      "purple": "#FF8AD8",
+      "cyan": "#7EE8E0",
+      "white": "#E6DCF7",
+      "brightBlack": "#8B7AAE",
+      "brightRed": "#FF8AA3",
+      "brightGreen": "#B4FADC",
+      "brightYellow": "#FFF8CC",
+      "brightBlue": "#9BE4FF",
+      "brightPurple": "#FFB3E6",
+      "brightCyan": "#B4F4EE",
+      "brightWhite": "#FFFFFF"
+    },
+    "admin": {
+      "background": "#280D29",
+      "cursorColor": "#FF5C80",
+      "selectionBackground": "#5A2048"
+    },
+    "night": {
+      "background": "#120D1F",
+      "cursorColor": "#62D6FF",
+      "selectionBackground": "#342750"
+    },
+    "remote": {
+      "background": "#24150F",
+      "cursorColor": "#FFBFA3",
+      "selectionBackground": "#4E2C22"
+    },
+    "agent": {
+      "background": "#0A1A21",
+      "cursorColor": "#7EE8E0",
+      "selectionBackground": "#173F45"
+    }
+  },
+  "tabs": { "admin": "#7A1F5C", "remote": "#8A4A2E", "agent": "#16707A" },
+  "chrome": {
+    "window": { "applicationTheme": "dark", "frame": "#FF8AD8", "unfocusedFrame": "#342750" },
+    "tabRow": { "background": "#120D1F", "unfocusedBackground": "#120D1F" },
+    "tab": { "background": "terminalBackground", "unfocusedBackground": "#1E1630", "showCloseButton": "hover" }
+  },
+  "accents": [],
+  "prompt": {
+    "base": "#19122A",
+    "surface": "#342750",
+    "overlay": "#C0AEE0",
+    "text": "#E6DCF7",
+    "red": "#FF5C80",
+    "orange": "#FFBFA3",
+    "yellow": "#FFF0A6",
+    "green": "#8AF5C8",
+    "sky": "#7EE8E0",
+    "blue": "#62D6FF",
+    "violet": "#BF8BFF",
+    "pink": "#FF8AD8"
+  },
+  "syntax": {
+    "Command": "#62D6FF",
+    "Parameter": "#FFBFA3",
+    "Operator": "#62D6FF",
+    "Variable": "#E6DCF7",
+    "String": "#8AF5C8",
+    "Number": "#FF8AD8",
+    "Type": "#FFF0A6",
+    "Comment": "#8B7AAE",
+    "Keyword": "#BF8BFF",
+    "Member": "#C7B8FF",
+    "Error": "#FF5C80",
+    "Selection": "#563258",
+    "InlinePrediction": "#8B7AAE",
+    "ListPrediction": "#9A86C0",
+    "ListPredictionSelected": "#342750"
+  },
+  "fzf": {
+    "bg+": "#342750",
+    "bg": "#19122A",
+    "spinner": "#FF8AD8",
+    "hl": "#FF8AD8",
+    "fg": "#C0AEE0",
+    "header": "#FF8AA3",
+    "info": "#BF8BFF",
+    "pointer": "#62D6FF",
+    "marker": "#8AF5C8",
+    "fg+": "#E6DCF7",
+    "prompt": "#62D6FF",
+    "hl+": "#FFF0A6",
+    "border": "#8B7AAE"
+  },
+  "bat": "Dracula",
+  "shadow": { "color": "#0E0A18", "opacity": 0.85 }
+}
