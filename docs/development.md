@@ -5,9 +5,10 @@ For any theme, art or shader change, also follow the
 [theme-edit skill](../.claude/skills/theme-edit/SKILL.md).
 
 ```
-Install-DevTerminal.ps1   installer (stages 1-4)
+Install-DevTerminal.ps1   installer (stages 1-4); install.ps1 is its one-line bootstrap
+Uninstall-DevTerminal.ps1 uninstaller; uninstall.ps1 is its one-line bootstrap
 Set-TerminalTheme.ps1     theme switcher for any shell
-lib/                      DevTerminal/ (module: install, settings merge, theme switching)
+lib/                      DevTerminal/ (module: install and uninstall, settings merge, theme switching)
                           Session.ps1 (theme state + per-shell colours, loaded at startup)
                           Relaunch.ps1 (re-running the root scripts in pwsh 7.4+)
 profile/profile.ps1       the PowerShell profile

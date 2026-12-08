@@ -121,14 +121,41 @@ and troubleshooting.
 **Update:** run the install line again. It pulls the repo and skips everything that's already
 installed.
 
-**Remove:**
+**Remove:** one line, in any PowerShell window:
 
-1. Delete the line that loads `profile.ps1` from your profile (`notepad $PROFILE`).
-2. Put back Windows Terminal's settings from the backup next to it, in
-   `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\`
-   (`settings.json.bak-...`), or remove the kit's profiles and schemes in Terminal's Settings.
-3. To stop using delta: `git config --global --unset core.pager; git config --global --unset interactive.diffFilter`.
-4. Delete `~\source\Terminal`, and `winget uninstall` any app you don't want.
+```powershell
+irm https://raw.githubusercontent.com/Alextricityy/Terminal/main/uninstall.ps1 | iex
+```
+
+It takes out what the installer changed, and only while it still has the kit's value:
+
+- **Windows Terminal:** the kit's profiles, colour schemes, window themes, keys and new-tab menu.
+  The window options it set (startup layout, size, font and so on) go back to Terminal's defaults.
+  Your own profiles, schemes, keys and settings stay.
+- **Your PowerShell profile:** the line that loads the kit. Your own lines stay.
+- **git:** delta as the pager, zdiff3 conflicts, and `core.sshCommand` if the kit set it.
+- **Claude Code:** the status line and the terminal bell.
+- **The saved theme and the profile's caches** in `%LOCALAPPDATA%`.
+- **`~\source\Terminal`**, the folder the installer cloned, unless you've changed or committed
+  anything in it.
+
+Every file it changes is backed up first, as `<file>.bak-<timestamp>`. It leaves PowerShell 7,
+Windows Terminal, Git, the font and the tools. Options go on the end of the scriptblock form:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Alextricityy/Terminal/main/uninstall.ps1))) -WhatIfOnly
+```
+
+| Option        | What it does                                                                     |
+| ------------- | -------------------------------------------------------------------------------- |
+| `-WhatIfOnly` | Show what it would change, and change nothing.                                   |
+| `-Tools`      | Also uninstall the tools and modules it added (not Git, Terminal, .NET or Azure). Leave it out if you used any of them before. |
+| `-KeepRepo`   | Keep `~\source\Terminal`.                                                        |
+| `-Path <dir>` | The kit's folder, if your profile no longer loads it.                            |
+
+From a clone, `.\Uninstall-DevTerminal.ps1` does the same but leaves the folder. To put Terminal's
+settings back exactly as they were before the install, copy the oldest `settings.json.bak-...`
+over `settings.json` in `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\`.
 
 ## Contributing
 

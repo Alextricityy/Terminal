@@ -45,6 +45,101 @@ Describe 'Install-DTProfile' {
     }
 }
 
+Describe 'Uninstall-DTProfile' {
+    BeforeEach {
+        $script:dir = Join-Path $TestDrive ([guid]::NewGuid())
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $script:path = Join-Path $dir 'Microsoft.PowerShell_profile.ps1'
+    }
+
+    It 'puts back the profile the install found, byte for byte, and backs up' {
+        Set-Content $path "Set-Alias hi Write-Host`n`n# more of mine"
+        $before = Get-Content $path -Raw
+        Install-DTProfile -Path $path 6>$null
+        Uninstall-DTProfile -Path $path 6>$null
+        Get-Content $path -Raw | Should -BeExactly $before
+        Get-ChildItem $dir -Filter '*.bak-*' | Should -Not -BeNullOrEmpty
+    }
+    It 'deletes a profile that only loaded the kit' {
+        Install-DTProfile -Path $path 6>$null
+        Uninstall-DTProfile -Path $path 6>$null
+        $path | Should -Not -Exist
+    }
+    It 'finds the loader wherever the repo is' {
+        Set-Content $path "# dev-terminal: the shared profile lives in the repo. Your own additions go below.`n. 'D:\Code\O''Brien\Terminal\profile\profile.ps1'`n`nSet-Alias hi Write-Host"
+        Uninstall-DTProfile -Path $path 6>$null
+        (Get-Content $path -Raw).Trim() | Should -BeExactly 'Set-Alias hi Write-Host'
+    }
+    It 'leaves a profile without the kit alone' {
+        Set-Content $path 'Set-Alias hi Write-Host'
+        Uninstall-DTProfile -Path $path 6>$null
+        (Get-Content $path -Raw).Trim() | Should -BeExactly 'Set-Alias hi Write-Host'
+        Get-ChildItem $dir -Filter '*.bak-*' | Should -BeNullOrEmpty
+    }
+    It 'changes nothing with -DryRun' {
+        Install-DTProfile -Path $path 6>$null
+        $before = Get-Content $path -Raw
+        Uninstall-DTProfile -Path $path -DryRun 6>$null
+        Get-Content $path -Raw | Should -BeExactly $before
+    }
+}
+
+Describe 'Remove-DTClaudeCode' {
+    BeforeEach {
+        $script:path = Join-Path $TestDrive "$([guid]::NewGuid())\settings.json"
+        New-Item -ItemType Directory -Path (Split-Path $path) | Out-Null
+    }
+
+    It 'puts back the settings the install found' {
+        Write-DTJson -Path $path -Data ([ordered]@{ model = 'opus' })
+        Set-DTClaudeCode -Path $path 6>$null
+        (Read-DTJson $path).Contains('statusLine') | Should -BeTrue
+        Remove-DTClaudeCode -Path $path 6>$null
+        ConvertTo-DTJsonText (Read-DTJson $path) | Should -Be (ConvertTo-DTJsonText ([ordered]@{ model = 'opus' }))
+    }
+    It 'keeps a status line and notifications of the user''s own' {
+        $own = [ordered]@{ statusLine = [ordered]@{ type = 'command'; command = 'my-line' }; preferredNotifChannel = 'iterm2' }
+        Write-DTJson -Path $path -Data $own
+        Remove-DTClaudeCode -Path $path 6>$null
+        ConvertTo-DTJsonText (Read-DTJson $path) | Should -Be (ConvertTo-DTJsonText $own)
+        Get-ChildItem (Split-Path $path) -Filter '*.bak-*' | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Remove-DTGitSettings' -Skip:(-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    BeforeAll { $script:realGitGlobal = $env:GIT_CONFIG_GLOBAL }
+    AfterAll { $env:GIT_CONFIG_GLOBAL = $realGitGlobal }
+    BeforeEach {
+        # A stand-in global git config, so the real one is never touched.
+        $env:GIT_CONFIG_GLOBAL = Join-Path $TestDrive "$([guid]::NewGuid()).gitconfig"
+        git config --global user.name 'Someone'
+        foreach ($kv in @(
+            @('core.pager', 'delta'), @('interactive.diffFilter', 'delta --color-only'), @('delta.navigate', 'true'),
+            @('delta.line-numbers', 'true'), @('delta.side-by-side', 'true'), @('merge.conflictStyle', 'zdiff3'),
+            @('core.sshCommand', ((Join-Path $env:SystemRoot 'System32\OpenSSH\ssh.exe') -replace '\\', '/'))
+        )) { git config --global $kv[0] $kv[1] }
+    }
+
+    It 'unsets what the kit set, and the emptied [delta] section' {
+        Remove-DTGitSettings 6>$null
+        @(git config --global --list) | Should -Be @('user.name=Someone')
+        Get-Content $env:GIT_CONFIG_GLOBAL -Raw | Should -Not -Match '\[delta\]'
+    }
+    It 'keeps a value the user changed since' {
+        git config --global core.pager 'less -R'
+        git config --global delta.features 'mine'
+        Remove-DTGitSettings 6>$null
+        git config --global core.pager | Should -Be 'less -R'
+        git config --global delta.features | Should -Be 'mine'
+        git config --global merge.conflictStyle | Should -BeNullOrEmpty
+    }
+    It 'changes nothing with -DryRun' {
+        $before = Get-Content $env:GIT_CONFIG_GLOBAL -Raw
+        Remove-DTGitSettings -DryRun 6>$null
+        Get-Content $env:GIT_CONFIG_GLOBAL -Raw | Should -BeExactly $before
+    }
+}
+
 Describe 'Install-DTNode' {
     BeforeEach {
         # A stand-in fnm: records its calls, lists $global:fnmVersions.
@@ -133,6 +228,48 @@ Describe 'Set-TerminalTheme' {
     }
     It 'reports the current settings with no arguments' {
         (Set-TerminalTheme).Theme | Should -Be 'Outrun'
+    }
+}
+
+Describe 'Uninstalling' {
+    BeforeAll { $script:realLocalAppData = $env:LOCALAPPDATA }
+    AfterAll { $env:LOCALAPPDATA = $realLocalAppData }
+    BeforeEach {
+        $env:LOCALAPPDATA = Join-Path $TestDrive ([guid]::NewGuid())
+        $script:wt = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json'
+        New-Item -ItemType Directory -Path (Split-Path $wt) -Force | Out-Null
+        Copy-Item (Join-Path $PSScriptRoot 'fixtures\user-settings.json') $wt
+        Update-TerminalSettings -State (Get-DTState) -Path $wt -FontFace 'CaskaydiaCove NF' 6>$null
+        Remove-Item (Join-Path (Split-Path $wt) 'settings.json.bak-*')
+        Save-DTState (Get-DTState)
+        New-Item -ItemType File -Path (Join-Path $env:LOCALAPPDATA 'pwsh-profile-cache\zoxide.ps1') -Force | Out-Null
+    }
+
+    It 'takes the kit out of Terminal''s settings, after a backup' {
+        Uninstall-TerminalSettings -Path $wt 6>$null
+        $s = Read-DTJson $wt
+        $s.profiles.list.name | Should -Not -Contain 'PowerShell (Admin)'
+        $s.profiles.list.name | Should -Contain 'My SSH box'
+        $s.schemes.name | Should -Not -Contain 'Outrun'
+        Get-ChildItem (Split-Path $wt) -Filter 'settings.json.bak-*' | Should -HaveCount 1
+    }
+    It 'leaves Terminal''s settings alone the second time' {
+        Uninstall-TerminalSettings -Path $wt 6>$null
+        $before = Get-Content $wt -Raw
+        Uninstall-TerminalSettings -Path $wt 6>$null
+        Get-Content $wt -Raw | Should -BeExactly $before
+    }
+    It 'deletes the saved theme and the profile''s caches' {
+        Remove-DTState 6>$null
+        Join-Path $env:LOCALAPPDATA 'dev-terminal' | Should -Not -Exist
+        Join-Path $env:LOCALAPPDATA 'pwsh-profile-cache' | Should -Not -Exist
+    }
+    It 'changes nothing with -DryRun' {
+        $before = Get-Content $wt -Raw
+        Uninstall-TerminalSettings -Path $wt -DryRun 6>$null
+        Remove-DTState -DryRun 6>$null
+        Get-Content $wt -Raw | Should -BeExactly $before
+        Join-Path $env:LOCALAPPDATA 'dev-terminal\state.json' | Should -Exist
     }
 }
 

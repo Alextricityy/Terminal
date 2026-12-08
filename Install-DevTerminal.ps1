@@ -130,31 +130,12 @@ if (-not $SkipTools) {
         Write-DTFail 'winget not found. Install "App Installer" from the Microsoft Store, then re-run.'
     }
     else {
-        $packages = @(
-            @{ Id = 'Microsoft.WindowsTerminal';  Label = 'Windows Terminal' }
-            @{ Id = 'JanDeDobbeleer.OhMyPosh';    Label = 'oh-my-posh';        Probe = 'oh-my-posh' }
-            @{ Id = 'junegunn.fzf';               Label = 'fzf';               Probe = 'fzf' }
-            @{ Id = 'ajeetdsouza.zoxide';         Label = 'zoxide';            Probe = 'zoxide' }
-            @{ Id = 'BurntSushi.ripgrep.MSVC';    Label = 'ripgrep';           Probe = 'rg' }
-            @{ Id = 'sharkdp.fd';                 Label = 'fd';                Probe = 'fd' }
-            @{ Id = 'sharkdp.bat';                Label = 'bat';               Probe = 'bat' }
-            @{ Id = 'eza-community.eza';          Label = 'eza';               Probe = 'eza' }
-            @{ Id = 'jqlang.jq';                  Label = 'jq';                Probe = 'jq' }
-            @{ Id = 'Git.Git';                    Label = 'Git';               Probe = 'git' }
-            @{ Id = 'GitHub.cli';                 Label = 'GitHub CLI';        Probe = 'gh' }
-            @{ Id = 'JesseDuffield.lazygit';      Label = 'lazygit';           Probe = 'lazygit' }
-            @{ Id = 'dandavison.delta';           Label = 'delta (git pager)'; Probe = 'delta' }
-            @{ Id = 'JesseDuffield.Lazydocker';   Label = 'lazydocker';        Probe = 'lazydocker' }
-            @{ Id = 'Schniz.fnm';                 Label = 'fnm';               Probe = 'fnm' }
-            @{ Id = 'pnpm.pnpm';                  Label = 'pnpm';              Probe = 'pnpm' }
-        )
-        # Opt-in: big installs that only some stacks need.
-        if ($DotNet) { $packages += @{ Id = 'Microsoft.DotNet.SDK.10'; Label = '.NET 10 SDK' } }
-        else { Write-DTSkip '.NET 10 SDK (add -DotNet to install it)' }
-        if ($Azure) { $packages += @{ Id = 'Microsoft.AzureCLI'; Label = 'Azure CLI'; Probe = 'az' } }
-        else { Write-DTSkip 'Azure CLI (add -Azure to install it)' }
+        # The list is in lib\DevTerminal (Get-DTPackage), shared with the uninstaller.
+        $optional = @()
+        if ($DotNet) { $optional += 'DotNet' } else { Write-DTSkip '.NET 10 SDK (add -DotNet to install it)' }
+        if ($Azure) { $optional += 'Azure' } else { Write-DTSkip 'Azure CLI (add -Azure to install it)' }
 
-        foreach ($p in $packages) {
+        foreach ($p in Get-DTPackage -Optional $optional) {
             Install-WingetPackage -Id $p.Id -Label $p.Label -ProbeCommand $p.Probe -DryRun:$dry
         }
         # Tools installed just now aren't on this session's PATH yet.
@@ -196,10 +177,7 @@ if (-not $SkipModules) {
         }
         catch { Write-DTWarn 'Could not mark PSGallery trusted; you may get prompts.' }
     }
-    # PSReadLine isn't here: PowerShell 7 ships it. File icons come from eza (ls).
-    Install-DTModule PSFzf -DryRun:$dry                    # Ctrl+T / Ctrl+R fuzzy pickers
-    Install-DTModule CompletionPredictor -DryRun:$dry      # predictions from tab completion
-    Install-DTModule posh-git -DryRun:$dry                 # git tab completion
+    foreach ($m in Get-DTModuleName) { Install-DTModule $m -DryRun:$dry }
 }
 else { Write-DTStep '3/4  Modules: skipped' }
 
