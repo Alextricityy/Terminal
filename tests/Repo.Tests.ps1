@@ -42,11 +42,58 @@ Describe 'Profile' {
     It 'runs git on the first call, through the lazy posh-git wrapper' -Skip:(-not (Get-Module -ListAvailable posh-git) -or -not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) {
         # The wrapper must remove itself before posh-git loads (posh-git runs
         # `git --version`), and cope with Git for Windows' two git.exe on PATH.
+        # The profile writes its init caches (oh-my-posh's names this repo's
+        # prompt config) under %LOCALAPPDATA%: point it at a temp folder, or a
+        # test run from a worktree repoints the real shells' prompt at it.
         $profilePath = Join-Path $Root 'profile\profile.ps1'
-        $out = pwsh -NoLogo -NoProfile -Command ". '$profilePath' *> `$null; git --version 3>&1 2>&1; (Get-Command git).CommandType"
+        $realLocalAppData = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = Join-Path $TestDrive ([guid]::NewGuid())
+            New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null
+            $out = pwsh -NoLogo -NoProfile -Command ". '$profilePath' *> `$null; git --version 3>&1 2>&1; (Get-Command git).CommandType"
+            Get-ChildItem (Join-Path $env:LOCALAPPDATA 'pwsh-profile-cache') -ErrorAction SilentlyContinue |
+                Should -Not -BeNullOrEmpty -Because 'the profile''s caches should land in the redirected folder'
+        }
+        finally { $env:LOCALAPPDATA = $realLocalAppData }
         $out[0] | Should -Match '^git version'
         $out[-1] | Should -Be 'Application'
         @($out).Count | Should -Be 2 -Because 'there should be no warnings or errors'
+    }
+
+    It 'starts fnm only when a folder asks for a Node version' {
+        # The profile's fnm statements, run in a child shell against a stand-in
+        # fnm that records its calls, and a fake fnm folder.
+        $text = Get-Content (Join-Path $Root 'profile\profile.ps1') -Raw
+        $text -match '(?s)\$fnmDir = .*?\nRemove-Variable fnmDir' | Should -BeTrue
+        $block = $Matches[0]
+
+        $fnmDir  = Join-Path $TestDrive 'fnm'
+        $default = New-Item -ItemType Directory -Path (Join-Path $fnmDir 'aliases\default') -Force
+        $plain   = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'plain') -Force
+        $project = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'project\sub') -Force
+        Set-Content (Join-Path $TestDrive 'project\.nvmrc') '22'
+
+        $script = Join-Path $TestDrive 'fnm-check.ps1'
+        Set-Content $script @"
+`$global:calls = [System.Collections.Generic.List[string]]::new()
+function global:fnm { `$global:calls.Add("`$args"); if (`$args[0] -eq 'env') { '`$env:FNM_MULTISHELL_PATH = "shell"' } }
+`$env:FNM_DIR = '$fnmDir'
+Set-Location '$plain'
+$block
+"path: `$(`$env:PATH.Split([IO.Path]::PathSeparator)[0] -eq '$default')"
+"start: `$(`$calls -join ',')"
+Set-Location '$($project.Parent.FullName)'
+"cd: `$(`$calls -join ',')"; `$calls.Clear()
+Set-Location '$project'; Microsoft.PowerShell.Management\Set-Location ..
+"up: `$(`$calls -join ',')"
+"@
+        $out = pwsh -NoLogo -NoProfile -File $script
+        $out | Should -Be @(
+            'path: True'
+            'start: '
+            'cd: env --shell powershell,use --silent-if-unchanged'
+            'up: use --silent-if-unchanged'
+        )
     }
 
     It 'has no shortcut function hidden by a built-in alias' {

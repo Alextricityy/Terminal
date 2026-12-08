@@ -287,21 +287,26 @@ If Claude Code is installed, the kit adds:
 
 The profile caches expensive init scripts (`oh-my-posh init`, `gh` and `pnpm` completions,
 `zoxide`) in `%LOCALAPPDATA%\pwsh-profile-cache` and regenerates them only when the
-executable (or, for oh-my-posh, `dev.omp.json`) changes. fnm's setup can't be cached (it names
-a folder per shell), but it's one fast process start. PSFzf loads the first time the shell is
-idle, usually while you type your first command, so it doesn't hold up the first prompt. posh-git loads lazily behind a `git` function wrapper, and
-`theme`'s module (`lib\DevTerminal`) loads itself on first use.
+executable (or, for oh-my-posh, `dev.omp.json`) changes. A shell starts with fnm's default
+Node on PATH and doesn't start fnm at all; `fnm env` runs the first time you enter a folder
+with an `.nvmrc` or `.node-version`. PSFzf loads the first time the shell is idle, usually
+while you type your first command, so it doesn't hold up the first prompt. posh-git loads
+lazily behind a `git` function wrapper, and `theme`'s module (`lib\DevTerminal`) loads itself
+on first use.
 
 The prompt caches the .NET SDK and Node versions per folder (an hour for .NET, two minutes
 for Node), so it doesn't run `dotnet --version` on every Enter. After a Node switch, the
 version shown catches up within two minutes.
 
 ```powershell
-$env:PROFILE_TIMING = '1'   # prints load time on every start
-Get-ProfileLoadTime         # or measure a cold start
+$env:PROFILE_TIMING = '1'   # prints the profile's own load time on every start
+Get-ProfileLoadTime         # a whole cold start: PowerShell itself plus the profile
 ```
 
-Under ~400ms is healthy.
+The profile on its own takes about 300 ms. About half of that is oh-my-posh's init script,
+which defines the prompt's functions: that's oh-my-posh's own cost, and the profile already
+skips the `oh-my-posh init` process start. `Get-ProfileLoadTime` adds PowerShell's own
+start-up, another 200 to 300 ms, so 500 to 650 ms there is normal.
 
 ## Troubleshooting
 

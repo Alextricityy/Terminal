@@ -244,20 +244,33 @@ $null = Register-EngineEvent -SourceIdentifier PowerShell.OnIdle -MaxTriggerCoun
 # only changes when zoxide does, so it is cached like the completions below.
 Import-CachedInit -Name 'zoxide' -Command 'zoxide' -Generator { zoxide init powershell --cmd z }
 
-# fnm: Node versions. `fnm env` names a folder unique to this shell, so unlike
-# zoxide's its output can't be cached; it's one fast process start. fnm's own
-# --use-on-cd only wraps `cd`, so z, .. and up would miss it: instead the
-# location-changed event switches Node wherever a folder has an .nvmrc or
-# .node-version, and so does the folder the shell starts in.
-if (Get-Command fnm -ErrorAction SilentlyContinue) {
-    fnm env --shell powershell | Out-String | Invoke-Expression
-    $fnmUse = { if ((Test-Path .nvmrc) -or (Test-Path .node-version)) { fnm use --silent-if-unchanged } }
+# fnm: Node versions. `fnm env` is a process start (~45 ms) whose output names
+# a folder unique to this shell, so it can't be cached. Most shells never need
+# it: they start with fnm's default Node (its aliases\default folder, which
+# holds node.exe) put on PATH directly, and `fnm env` runs only the first time
+# a folder asks for a version. fnm's own --use-on-cd only wraps `cd`, so z, ..
+# and up would miss it: instead the location-changed event switches Node
+# wherever a folder has an .nvmrc or .node-version, and so does the folder the
+# shell starts in. fnm's folder only exists once it has installed a Node.
+$fnmDir = if ($env:FNM_DIR) { $env:FNM_DIR } else { Join-Path $env:APPDATA 'fnm' }
+if (Test-Path $fnmDir) {
+    $fnmDefault = Join-Path $fnmDir 'aliases\default'
+    if (Test-Path $fnmDefault) { $env:PATH = $fnmDefault + [IO.Path]::PathSeparator + $env:PATH }
+    $fnmUse = {
+        if (((Test-Path .nvmrc) -or (Test-Path .node-version)) -and (Get-Command fnm -ErrorAction SilentlyContinue)) {
+            # The first switch in this shell: fnm env puts the shell's own
+            # folder on PATH ahead of the default, so `fnm use` can repoint it.
+            if (-not $env:FNM_MULTISHELL_PATH) { fnm env --shell powershell | Out-String | Invoke-Expression }
+            fnm use --silent-if-unchanged
+        }
+    }
     $ExecutionContext.SessionState.InvokeCommand.LocationChangedAction = [Delegate]::Combine(
         $ExecutionContext.SessionState.InvokeCommand.LocationChangedAction,
         [EventHandler[System.Management.Automation.LocationChangedEventArgs]] $fnmUse)
     & $fnmUse
-    Remove-Variable fnmUse
+    Remove-Variable fnmUse, fnmDefault
 }
+Remove-Variable fnmDir
 
 # Theme colours for PSReadLine and fzf (the prompt reads $env:DEV_TERMINAL_THEME).
 Set-DTSessionColors $DevTerminalState.theme
