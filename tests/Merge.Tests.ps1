@@ -149,6 +149,22 @@ Describe 'Merge-TerminalSettings' {
             $none = Merge -State (New-State outrun $false none) -From $on
             (Get-Profile $none 'PowerShell').Contains('experimental.pixelShaderPath') | Should -BeFalse
         }
+        It 'shows no art for a theme without any (Vaporwave ''95), whatever the background setting' {
+            $art  = Merge -State (New-State outrun $true)
+            $flat = Merge -ThemeOnly -State (New-State vaporwave95 $false animated) -From $art
+            $p = Get-Profile $flat 'PowerShell'
+            $p.colorScheme | Should -Be 'Vaporwave ''95'
+            foreach ($k in 'backgroundImage', 'backgroundImageOpacity', 'backgroundImageStretchMode', 'backgroundImageAlignment') {
+                $p.Contains($k) | Should -BeFalse
+            }
+            $p.Contains('experimental.pixelShaderPath') | Should -BeFalse
+            $p.unfocusedAppearance.Contains('backgroundImageOpacity') | Should -BeFalse
+        }
+        It 'still glows a theme without art when glow is on' {
+            $p = Get-Profile (Merge -State (New-State vaporwave95 $true)) 'PowerShell'
+            $p['experimental.pixelShaderPath'] | Should -BeLike '*terminal\vaporwave95-glow.hlsl'
+            $p.Contains('backgroundImage') | Should -BeFalse
+        }
     }
 
     Context 'window theme and tab colours' {

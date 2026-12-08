@@ -60,6 +60,20 @@
         "blue": "#5C9EFF",
         "violet": "#B77CFF",
         "pink": "#FF5CD6"
+      },
+      "vaporwave95": {
+        "base": "#19122A",
+        "surface": "#342750",
+        "overlay": "#C0AEE0",
+        "text": "#E6DCF7",
+        "red": "#FF5C80",
+        "orange": "#FFBFA3",
+        "yellow": "#FFF0A6",
+        "green": "#8AF5C8",
+        "sky": "#7EE8E0",
+        "blue": "#62D6FF",
+        "violet": "#BF8BFF",
+        "pink": "#FF8AD8"
       }
     }
   },

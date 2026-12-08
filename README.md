@@ -1,8 +1,8 @@
 # dev-terminal: neon themes for Windows Terminal
 
-One command sets up Windows Terminal and PowerShell 7 with three neon themes (Outrun, Vaporwave
-and Cyberpunk), animated backgrounds, an optional glow, a themed prompt, and the command-line
-tools for Node/TypeScript and .NET work.
+One command sets up Windows Terminal and PowerShell 7 with neon themes (Outrun, Vaporwave and
+Cyberpunk, with animated backgrounds, plus the flat Vaporwave '95), an optional glow, a themed
+prompt, and the command-line tools for Node/TypeScript and .NET work.
 
 ![Vaporwave with the glow on](docs/vaporwave.png)
 
@@ -34,7 +34,7 @@ To pick a theme or add the .NET SDK, or to see what would change first:
 
 | Option | Effect |
 |---|---|
-| `-Theme Vaporwave` / `Cyberpunk` | the theme to start with (default Outrun) |
+| `-Theme Vaporwave` / `Cyberpunk` / `Vaporwave95` | the theme to start with (default Outrun) |
 | `-Glow On` | the neon glow on coloured text |
 | `-Background Static` / `None` | a still image, or no image (default animated) |
 | `-DotNet` | also install the .NET 10 SDK |
@@ -105,7 +105,7 @@ The theme choice is saved in `%LOCALAPPDATA%\dev-terminal\state.json`.
 ## Use it
 
 ```powershell
-theme vaporwave        # switch theme: outrun, vaporwave, cyberpunk (open windows change straight away)
+theme vaporwave        # switch theme: outrun, vaporwave, cyberpunk, vaporwave95 (open windows change straight away)
 theme -Glow On         # the neon glow
 palette cyberpunk      # show a theme's colours without switching to it
 layout agents          # two Claude Code panes and lazygit in a new tab (layout: list them)

@@ -15,7 +15,8 @@ or `Set-TerminalTheme` without `-WhatIfOnly` to test.
 - Every foreground and ANSI colour, `brightBlack` included, reaches **4.5:1** in `Test-Contrast.ps1`. No theme lists
   `accents`, which would let a colour pass at 3:1. Keep it that way unless the maintainer agrees to an exception.
 - The art is a scrim: `background.opacity` keeps it dim (Outrun 0.25, Vaporwave 0.32, Cyberpunk 0.40) over a
-  near-black `background`. Even with no text shadow, every colour should stay above about 3:1 over the brightest
+  near-black `background`. A flat theme (Vaporwave '95) leaves `background` out of its file and is checked against
+  its flat scheme backgrounds. Even with no text shadow, every colour should stay above about 3:1 over the brightest
   art: work out `bg * (1 - opacity) + brightest * opacity` and check against that.
 - Bright variants (8–15) are lighter than their normal colours but stay saturated, not pastel.
 
