@@ -1,7 +1,7 @@
 {
   "$help": "https://aka.ms/terminal-documentation",
   "$schema": "https://aka.ms/terminal-profiles-schema",
-  "$comment": "Merged into Windows Terminal's settings.json by lib/DevTerminal (Merge-TerminalSettings), not copied. Values starting with @ are resolved during the merge (the module's $script:Placeholders lists them; any other @ value is an error): @main/@admin/@night = the active theme's schemes, @background = the active theme's background, @devdir = ~/source if it exists, @vsdevshell = the newest Visual Studio install, @vs/@wsl = those profiles' names.",
+  "$comment": "Merged into Windows Terminal's settings.json by lib/DevTerminal (Merge-TerminalSettings), not copied. Values starting with @ are resolved during the merge (the module's $script:Placeholders lists them; any other @ value is an error): @main/@admin/@night/@remote/@agent = the active theme's schemes, @tab = its tab colour for the profile's role, @chrome = its window theme, @background = the active theme's background, @devdir = ~/source if it exists, @vsdevshell = the newest Visual Studio install, @claude = Claude Code (the profile is hidden without it), @vs/@wsl/@agent = those profiles' names, @ssh/@layouts in newTabMenu = a profile per host in ~/.ssh/config, an entry per layout in terminal/layouts.json.",
   "defaultProfile": "{574e775e-4f2a-5b96-ac1e-a2962a402336}",
   "startupActions": "new-tab --profile \"PowerShell\" ; split-pane --profile \"PowerShell\" --size 0.35 --vertical",
   "launchMode": "maximized",
@@ -19,13 +19,19 @@
   "tabWidthMode": "titleLength",
   "showTabsInTitlebar": true,
   "alwaysShowTabs": true,
-  "useAcrylicInTabRow": true,
+  "useAcrylicInTabRow": false,
   "showTerminalTitleInTitlebar": true,
   "snapToGridOnResize": true,
   "warning.confirmCloseAllTabs": true,
-  "theme": "dark",
+  "theme": "@chrome",
   "disableAnimations": false,
   "newTabMenu": [
+    { "type": "profile", "profile": "{574e775e-4f2a-5b96-ac1e-a2962a402336}" },
+    { "type": "profile", "profile": "{e7c2a9f4-5b1d-4c8e-9a36-2f0d8b4c71e5}" },
+    { "type": "profile", "profile": "{3d2f9a41-6b7c-4e18-9a55-8c1d0f4b7e21}" },
+    { "type": "folder", "name": "Remote", "icon": "🌐", "allowEmpty": false, "entries": [ "@ssh" ] },
+    { "type": "folder", "name": "Layouts", "icon": "▦", "allowEmpty": false, "entries": [ "@layouts" ] },
+    { "type": "separator" },
     { "type": "remainingProfiles" }
   ],
   "profiles": {
@@ -48,7 +54,7 @@
       "opacity": 100,
       "adjustIndistinguishableColors": "indexed",
       "intenseTextStyle": "bright",
-      "bellStyle": "taskbar",
+      "bellStyle": ["window", "taskbar"],
       "closeOnExit": "graceful"
     },
     "list": [
@@ -72,10 +78,33 @@
         "commandline": "pwsh.exe -NoLogo",
         "elevate": true,
         "colorScheme": "@admin",
+        "tabColor": "@tab",
         "tabTitle": "pwsh *admin*",
         "startingDirectory": "%USERPROFILE%",
         "icon": "🔒",
         "hidden": false
+      },
+      {
+        "guid": "{e7c2a9f4-5b1d-4c8e-9a36-2f0d8b4c71e5}",
+        "name": "Claude Code",
+        "commandline": "@claude",
+        "colorScheme": "@agent",
+        "tabColor": "@tab",
+        "tabTitle": "claude",
+        "startingDirectory": "@devdir",
+        "icon": "✳",
+        "hidden": false
+      },
+      {
+        "guid": "{4b9e1d73-0c2a-4f65-8d17-6a3e5c9b2f40}",
+        "name": "SSH",
+        "commandline": "ssh.exe",
+        "colorScheme": "@remote",
+        "tabColor": "@tab",
+        "tabTitle": "ssh",
+        "startingDirectory": "%USERPROFILE%",
+        "icon": "🌐",
+        "hidden": true
       },
       {
         "guid": "{8a1f26b3-92c4-4d7e-bb10-5f3a6c9d2e84}",
@@ -153,6 +182,8 @@
     { "id": "User.DevTerminal.NewTabAdmin", "command": { "action": "newTab", "profile": "PowerShell (Admin)" } },
     { "id": "User.DevTerminal.NewTabVs", "command": { "action": "newTab", "profile": "@vs" } },
     { "id": "User.DevTerminal.NewTabWsl", "command": { "action": "newTab", "profile": "@wsl" } },
+    { "id": "User.DevTerminal.NewTabAgent", "name": "New tab: Claude Code", "command": { "action": "newTab", "profile": "@agent" } },
+    { "id": "User.DevTerminal.SplitAgent", "name": "Split: Claude Code", "command": { "action": "splitPane", "split": "right", "profile": "@agent" } },
     { "id": "User.DevTerminal.NextTab", "command": "nextTab" },
     { "id": "User.DevTerminal.PrevTab", "command": "prevTab" },
     { "id": "User.DevTerminal.DuplicateTab", "command": "duplicateTab" },
@@ -198,6 +229,8 @@
     { "id": "User.DevTerminal.NewTabAdmin", "keys": "ctrl+shift+2" },
     { "id": "User.DevTerminal.NewTabVs", "keys": "ctrl+shift+3" },
     { "id": "User.DevTerminal.NewTabWsl", "keys": "ctrl+shift+7" },
+    { "id": "User.DevTerminal.NewTabAgent", "keys": "ctrl+shift+4" },
+    { "id": "User.DevTerminal.SplitAgent", "keys": "ctrl+alt+shift+a" },
     { "id": "User.DevTerminal.NextTab", "keys": "ctrl+tab" },
     { "id": "User.DevTerminal.PrevTab", "keys": "ctrl+shift+tab" },
     { "id": "User.DevTerminal.DuplicateTab", "keys": "ctrl+shift+d" },

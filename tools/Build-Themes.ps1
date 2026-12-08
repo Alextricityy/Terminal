@@ -10,12 +10,14 @@
     this script writes the colours into them:
 
       prompt/dev.omp.json             oh-my-posh: each theme's "prompt" palette
+      prompt/claude.omp.json          (the shell prompt, and Claude Code's status line)
           palettes.list.<theme>       one palette per theme
           palettes.template           picks the entry named by $env:DEV_TERMINAL_THEME
           palette                     the default theme's palette, as a fallback
 
       terminal/<theme>-shadow.hlsl    pixel shaders: the theme's "shadow" colour
       terminal/<theme>-glow.hlsl      and opacity, then the shared neon.hlsli
+      terminal/<theme>-dim.hlsl
 
     Run it after changing a theme. With -Check it changes nothing and fails if
     any generated file is out of date (a test does this).
@@ -38,41 +40,43 @@ $themes = Resolve-DTThemeSet
 # Generated files: path -> the text they should have.
 $outputs = [ordered]@{}
 
-#region prompt/dev.omp.json ---------------------------------------------------
-
-$ompPath = Join-Path $root 'prompt\dev.omp.json'
-$omp = Read-DTJson $ompPath
-
-# Every theme must define the same palette keys, and they must cover every
-# p:<key> the prompt uses.
-$used = [regex]::Matches((Get-Content $ompPath -Raw), '"p:([a-z]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
-
-$list = [ordered]@{}
-foreach ($id in $themes.Keys) {
-    $palette = $themes[$id].Data.prompt
-    $missing = $used | Where-Object { -not $palette.Contains($_) }
-    if ($missing) { throw "themes/$id.json prompt palette is missing: $($missing -join ', ')" }
-    $list[$id] = $palette
-}
+#region prompt/*.omp.json ------------------------------------------------------
 
 $fallback = Get-DTDefaultTheme
-if (-not $list.Contains($fallback)) { $fallback = @($list.Keys)[0] }
+if (-not $themes.Contains($fallback)) { $fallback = @($themes.Keys)[0] }
 
-# Rebuild the document with the palette keys in a fixed place (after
-# shell_integration), so the file diffs cleanly.
-$new = [ordered]@{}
-foreach ($k in $omp.PSBase.Keys) {
-    if ($k -in 'palette', 'palettes') { continue }
-    $new[$k] = $omp[$k]
-    if ($k -eq 'shell_integration') {
-        $new['palette'] = $list[$fallback]
-        $new['palettes'] = [ordered]@{
-            template = "{{ if .Env.DEV_TERMINAL_THEME }}{{ .Env.DEV_TERMINAL_THEME }}{{ else }}$fallback{{ end }}"
-            list     = $list
+foreach ($ompPath in @('prompt\dev.omp.json', 'prompt\claude.omp.json' | ForEach-Object { Join-Path $root $_ })) {
+    $omp = Read-DTJson $ompPath
+
+    # Every theme must define the same palette keys, and they must cover every
+    # p:<key> the config uses.
+    $used = [regex]::Matches((Get-Content $ompPath -Raw), '"p:([a-z]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+
+    $list = [ordered]@{}
+    foreach ($id in $themes.Keys) {
+        $palette = $themes[$id].Data.prompt
+        $missing = $used | Where-Object { -not $palette.Contains($_) }
+        if ($missing) { throw "themes/$id.json prompt palette is missing: $($missing -join ', ')" }
+        $list[$id] = $palette
+    }
+
+    # Rebuild the document with the palette keys in a fixed place (after
+    # shell_integration, or version where there is none), so the file diffs cleanly.
+    $after = if ($omp.Contains('shell_integration')) { 'shell_integration' } else { 'version' }
+    $new = [ordered]@{}
+    foreach ($k in $omp.PSBase.Keys) {
+        if ($k -in 'palette', 'palettes') { continue }
+        $new[$k] = $omp[$k]
+        if ($k -eq $after) {
+            $new['palette'] = $list[$fallback]
+            $new['palettes'] = [ordered]@{
+                template = "{{ if .Env.DEV_TERMINAL_THEME }}{{ .Env.DEV_TERMINAL_THEME }}{{ else }}$fallback{{ end }}"
+                list     = $list
+            }
         }
     }
+    $outputs[$ompPath] = ConvertTo-DTJsonText $new
 }
-$outputs[$ompPath] = ConvertTo-DTJsonText $new
 
 #endregion
 
@@ -87,8 +91,17 @@ foreach ($id in $themes.Keys) {
     $rgb = (1..3 | ForEach-Object { ([Convert]::ToInt32($Matches[$_], 16) / 255).ToString('0.000000', $inv) }) -join ', '
     $opacity = ([double]$shadow.opacity).ToString('0.0##', $inv)
 
-    foreach ($kind in 'shadow', 'glow') {
-        $what = if ($kind -eq 'glow') { 'Text shadow plus the neon glow' } else { 'Text shadow only, so text stays readable over bright background art' }
+    foreach ($kind in 'shadow', 'glow', 'dim') {
+        $what = switch ($kind) {
+            'glow'  { 'Text shadow plus the neon glow' }
+            'dim'   { 'Text shadow, dimmed: for panes without focus' }
+            default { 'Text shadow only, so text stays readable over bright background art' }
+        }
+        $body = switch ($kind) {
+            'glow'  { 'Neon(tex, true)' }
+            'dim'   { 'Dim(Neon(tex, false))' }
+            default { 'Neon(tex, false)' }
+        }
         $outputs[$themes[$id].Shaders[$kind]] = @"
 // $what, in the $id theme's colours. See neon.hlsli.
 // Generated from themes/$id.json by tools/Build-Themes.ps1: edit that, not this file.
@@ -98,7 +111,7 @@ foreach ($id in $themes.Keys) {
 
 float4 main(float4 pos : SV_POSITION, float2 tex : TEXCOORD) : SV_TARGET
 {
-    return Neon(tex, $(($kind -eq 'glow').ToString().ToLowerInvariant()));
+    return $body;
 }
 
 "@ -replace "`r`n", "`n"

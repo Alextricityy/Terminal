@@ -505,6 +505,19 @@ Set-Alias theme Set-TerminalTheme
 # `palette` shows the active theme's colours, `palette cyberpunk` another theme's.
 Set-Alias palette Show-TerminalTheme
 
+# Pane layouts, SSH and agent worktrees, also from lib\DevTerminal:
+#   layout agents        a layout from terminal/layouts.json, in a new tab here
+#   s [host]             SSH to a host from ~/.ssh/config in a new tab (fzf with no host)
+#   ld [host]            lazydocker, here or on a host's Docker over SSH
+#   cw <branch>          a worktree for the branch, with Claude Code in a new tab
+#   cwl / cwrm <branch>  list worktrees / remove one (and its branch, if merged)
+Set-Alias layout Start-TerminalLayout
+Set-Alias s      Open-SshHost
+Set-Alias ld     Start-Lazydocker
+Set-Alias cw     New-AgentWorktree
+Set-Alias cwl    Get-AgentWorktree
+Set-Alias cwrm   Remove-AgentWorktree
+
 function Get-Port {
     <# Show what is listening on a port -- the "port 3000 is in use" fixer. #>
     param([Parameter(Mandatory)][int]$Port)

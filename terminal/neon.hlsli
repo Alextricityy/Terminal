@@ -2,6 +2,8 @@
 //
 //   <theme>-shadow.hlsl  text shadow only. Used whenever a background image is on.
 //   <theme>-glow.hlsl    text shadow plus the neon glow. Used when glow is on.
+//   <theme>-dim.hlsl     text shadow, dimmed. Used for panes without focus
+//                        (a profile's unfocusedAppearance) when dim is on.
 //
 // tools/Build-Themes.ps1 generates those from themes/<theme>.json: each
 // defines the theme's SHADOW_COLOR and SHADOW_OPACITY, then includes this
@@ -71,6 +73,8 @@ cbuffer PixelShaderSettings {
 #define SAT_HIGH       0.55   // saturation above this: full glow
 #define FILL_LOW       0.45   // neighbourhood this full of colour: start fading the glow
 #define FILL_HIGH      0.80   // this full (inside a filled block): no glow
+
+#define DIM_LEVEL      0.6    // a pane without focus: every colour at this share of its brightness
 
 // ---------------------------------------------------------------------------
 
@@ -228,4 +232,13 @@ float4 Neon(float2 tex, const bool glowOn)
     float3 rgb   = color.rgb + glow * (1.0 - color.rgb);
     float  alpha = saturate(color.a + max(glow.r, max(glow.g, glow.b)));
     return float4(rgb, alpha);
+}
+
+// A pane without focus: the colours darkened, coverage unchanged. The colour
+// is premultiplied, so scaling rgb alone keeps it valid, and text over a
+// background image dims while the image (drawn underneath) doesn't: the
+// profile's unfocusedAppearance lowers the image's opacity for that.
+float4 Dim(float4 color)
+{
+    return float4(color.rgb * DIM_LEVEL, color.a);
 }

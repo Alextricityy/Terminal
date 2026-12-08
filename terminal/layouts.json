@@ -1,0 +1,32 @@
+{
+  "$comment": "Pane layouts. `layout <name>` (Start-TerminalLayout) opens one in a new tab with wt.exe, starting in the current directory; the merge also adds each one without parameters to Terminal's command palette and new-tab menu, where it starts in the profile's directory. steps: the first opens the tab, then each one either splits the focused pane (split: right or down, size: the new pane's share) or moves focus (focus: left, right, up, down). profile is a profile name; run runs a command in pwsh, so the pane stays open after it; commandline replaces the profile's command line. {name} in title, run and commandline is filled from the layout's parameters.",
+  "dev": {
+    "description": "A wide main pane, a 35% side pane, and a strip under the main one.",
+    "steps": [
+      { "profile": "PowerShell", "title": "dev" },
+      { "split": "right", "size": 0.35, "profile": "PowerShell" },
+      { "focus": "left" },
+      { "split": "down", "size": 0.3, "profile": "PowerShell" },
+      { "focus": "up" }
+    ]
+  },
+  "agents": {
+    "description": "Two Claude Code sessions side by side, with lazygit under the right one.",
+    "steps": [
+      { "profile": "Claude Code", "title": "agents" },
+      { "split": "right", "size": 0.5, "profile": "Claude Code" },
+      { "split": "down", "size": 0.35, "profile": "PowerShell", "run": "lazygit" },
+      { "focus": "left" }
+    ]
+  },
+  "ssh": {
+    "description": "An SSH session, with lazydocker and top on the same host beside it.",
+    "parameters": ["host"],
+    "steps": [
+      { "profile": "SSH", "title": "{host}", "commandline": "ssh.exe {host}" },
+      { "split": "right", "size": 0.45, "profile": "SSH", "run": "ld {host}" },
+      { "split": "down", "size": 0.4, "profile": "SSH", "commandline": "ssh.exe -t {host} top" },
+      { "focus": "left" }
+    ]
+  }
+}

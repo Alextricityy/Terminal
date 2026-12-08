@@ -33,7 +33,23 @@
       "background": "#0B0718",
       "cursorColor": "#24F2F2",
       "selectionBackground": "#33225E"
+    },
+    "remote": {
+      "background": "#22130F",
+      "cursorColor": "#FF9A5C",
+      "selectionBackground": "#4E2C22"
+    },
+    "agent": {
+      "background": "#071A22",
+      "cursorColor": "#24F2F2",
+      "selectionBackground": "#113D48"
     }
+  },
+  "tabs": { "admin": "#7A1F5C", "remote": "#8A4A2E", "agent": "#16707A" },
+  "chrome": {
+    "window": { "applicationTheme": "dark", "frame": "#FF5CD6", "unfocusedFrame": "#33255E" },
+    "tabRow": { "background": "#0B0718", "unfocusedBackground": "#0B0718" },
+    "tab": { "background": "terminalBackground", "unfocusedBackground": "#1C1338", "showCloseButton": "hover" }
   },
   "accents": [],
   "prompt": {
