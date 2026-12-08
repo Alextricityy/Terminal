@@ -5,9 +5,12 @@
     work, with the Outrun, Vaporwave and Cyberpunk themes.
 
 .DESCRIPTION
-    1. Tools      CLI tools via winget (fzf, zoxide, ripgrep, bat, eza, delta, ...)
+    1. Tools      CLI tools via winget (fzf, zoxide, ripgrep, bat, eza, delta,
+                  fnm and the latest LTS Node, ...); the .NET 10 SDK with
+                  -DotNet, the Azure CLI with -Azure
     2. Font       CaskaydiaCove Nerd Font, per-user (no admin needed)
-    3. Modules    PSReadLine, Terminal-Icons, PSFzf, CompletionPredictor, posh-git
+    3. Modules    PSFzf, CompletionPredictor, posh-git (PSReadLine ships
+                  with PowerShell 7)
     4. Config     points $PROFILE at this repo's profile, merges the kit into
                   Windows Terminal's settings.json, sets delta as git's pager,
                   checks ssh-agent and points git at Windows' OpenSSH, and gives
@@ -33,6 +36,13 @@
 .PARAMETER Background
     Animated (default), Static or None.
 
+.PARAMETER DotNet
+    Also install the .NET 10 SDK (LTS). The prompt shows the SDK version in a
+    folder with a .csproj or .sln, and the profile's dotnet shortcuts use it.
+
+.PARAMETER Azure
+    Also install the Azure CLI. The prompt then shows the active subscription.
+
 .PARAMETER FallbackFont
     If the Nerd Font can't be installed, use "Cascadia Mono" (ships with
     Windows) so Terminal doesn't complain. Prompt icons won't render until a
@@ -50,6 +60,9 @@
     .\Install-DevTerminal.ps1 -Theme Vaporwave -Glow On
 
 .EXAMPLE
+    .\Install-DevTerminal.ps1 -DotNet -Azure    # with the .NET 10 SDK and the Azure CLI
+
+.EXAMPLE
     .\Install-DevTerminal.ps1 -SkipTools -SkipFont -SkipModules    # config only
 #>
 [CmdletBinding()]
@@ -63,6 +76,8 @@ param(
     [string]$Theme,
     [ValidateSet('On', 'Off')][string]$Glow,
     [ValidateSet('Animated', 'Static', 'None')][string]$Background,
+    [switch]$DotNet,
+    [switch]$Azure,
     [switch]$FallbackFont
 )
 
@@ -130,17 +145,21 @@ if (-not $SkipTools) {
             @{ Id = 'JesseDuffield.lazygit';      Label = 'lazygit';           Probe = 'lazygit' }
             @{ Id = 'dandavison.delta';           Label = 'delta (git pager)'; Probe = 'delta' }
             @{ Id = 'JesseDuffield.Lazydocker';   Label = 'lazydocker';        Probe = 'lazydocker' }
-            @{ Id = 'CoreyButler.NVMforWindows';  Label = 'nvm for Windows';   Probe = 'nvm' }
+            @{ Id = 'Schniz.fnm';                 Label = 'fnm';               Probe = 'fnm' }
             @{ Id = 'pnpm.pnpm';                  Label = 'pnpm';              Probe = 'pnpm' }
-            @{ Id = 'Microsoft.DotNet.SDK.10';    Label = '.NET 10 SDK' }
-            @{ Id = 'Microsoft.AzureCLI';         Label = 'Azure CLI';         Probe = 'az' }
-            @{ Id = 'Microsoft.PowerToys';        Label = 'PowerToys' }
         )
+        # Opt-in: big installs that only some stacks need.
+        if ($DotNet) { $packages += @{ Id = 'Microsoft.DotNet.SDK.10'; Label = '.NET 10 SDK' } }
+        else { Write-DTSkip '.NET 10 SDK (add -DotNet to install it)' }
+        if ($Azure) { $packages += @{ Id = 'Microsoft.AzureCLI'; Label = 'Azure CLI'; Probe = 'az' } }
+        else { Write-DTSkip 'Azure CLI (add -Azure to install it)' }
+
         foreach ($p in $packages) {
             Install-WingetPackage -Id $p.Id -Label $p.Label -ProbeCommand $p.Probe -DryRun:$dry
         }
         # Tools installed just now aren't on this session's PATH yet.
         $env:PATH = [Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('PATH', 'User')
+        Install-DTNode -DryRun:$dry
     }
 }
 else { Write-DTStep '1/4  Tools: skipped' }
@@ -177,8 +196,7 @@ if (-not $SkipModules) {
         }
         catch { Write-DTWarn 'Could not mark PSGallery trusted; you may get prompts.' }
     }
-    Install-DTModule PSReadLine -Prerelease -DryRun:$dry   # inline + list predictions
-    Install-DTModule Terminal-Icons -DryRun:$dry           # file-type glyphs in ls
+    # PSReadLine isn't here: PowerShell 7 ships it. File icons come from eza (ls).
     Install-DTModule PSFzf -DryRun:$dry                    # Ctrl+T / Ctrl+R fuzzy pickers
     Install-DTModule CompletionPredictor -DryRun:$dry      # predictions from tab completion
     Install-DTModule posh-git -DryRun:$dry                 # git tab completion

@@ -221,29 +221,13 @@ if (Get-Module PSReadLine) {
 
 #region Modules -------------------------------------------------------------
 
-# Terminal-Icons (file-type glyphs for Get-ChildItem) and PSFzf (Ctrl+t file
-# picker, Ctrl+r history picker, fzf tab completion for git) take ~250 ms each
-# to import, and neither is needed to draw the first prompt. So they load the
-# first time the shell is idle, usually while you type your first command.
-# The action runs in its own scope: hence -Global, and Get-Command rather
-# than Get-Module to see what loaded.
+# PSFzf (Ctrl+t file picker, Ctrl+r history picker, fzf tab completion for
+# git) takes ~250 ms to import and isn't needed to draw the first prompt, so
+# it loads the first time the shell is idle, usually while you type your
+# first command. The action runs in its own scope: hence -Global, and
+# Get-Command rather than Get-Module to see what loaded. File icons come from
+# eza (ls, ll, la, lt); plain Get-ChildItem keeps PowerShell's own colours.
 $null = Register-EngineEvent -SourceIdentifier PowerShell.OnIdle -MaxTriggerCount 1 -Action {
-    # Terminal-Icons rewrites its preference XML files every time it loads, so
-    # two shells starting together (split panes, a restored window) can read a
-    # half-written file: "Import-Clixml: Root element is missing" and index
-    # errors. A named mutex makes shells load it one at a time.
-    $iconsLock = [System.Threading.Mutex]::new($false, 'Local\DevTerminal.TerminalIcons')
-    try {
-        # Abandoned: a shell died holding it. The mutex is ours now, so carry on.
-        try { [void]$iconsLock.WaitOne(5000) } catch [System.Threading.AbandonedMutexException] { $null = $_ }
-        Import-Module Terminal-Icons -Global -ErrorAction SilentlyContinue
-    }
-    finally {
-        # Not held, because the wait timed out: nothing to release.
-        try { $iconsLock.ReleaseMutex() } catch [System.ApplicationException] { $null = $_ }
-        $iconsLock.Dispose()
-    }
-
     Import-Module PSFzf -Global -ErrorAction SilentlyContinue
     if (Get-Command Set-PsFzfOption -ErrorAction SilentlyContinue) {
         Set-PsFzfOption -PSReadlineChordProvider 'Ctrl+t' `
@@ -259,6 +243,21 @@ $null = Register-EngineEvent -SourceIdentifier PowerShell.OnIdle -MaxTriggerCoun
 # zoxide: `z partial-name` jumps to the directory you meant. Its init script
 # only changes when zoxide does, so it is cached like the completions below.
 Import-CachedInit -Name 'zoxide' -Command 'zoxide' -Generator { zoxide init powershell --cmd z }
+
+# fnm: Node versions. `fnm env` names a folder unique to this shell, so unlike
+# zoxide's its output can't be cached; it's one fast process start. fnm's own
+# --use-on-cd only wraps `cd`, so z, .. and up would miss it: instead the
+# location-changed event switches Node wherever a folder has an .nvmrc or
+# .node-version, and so does the folder the shell starts in.
+if (Get-Command fnm -ErrorAction SilentlyContinue) {
+    fnm env --shell powershell | Out-String | Invoke-Expression
+    $fnmUse = { if ((Test-Path .nvmrc) -or (Test-Path .node-version)) { fnm use --silent-if-unchanged } }
+    $ExecutionContext.SessionState.InvokeCommand.LocationChangedAction = [Delegate]::Combine(
+        $ExecutionContext.SessionState.InvokeCommand.LocationChangedAction,
+        [EventHandler[System.Management.Automation.LocationChangedEventArgs]] $fnmUse)
+    & $fnmUse
+    Remove-Variable fnmUse
+}
 
 # Theme colours for PSReadLine and fzf (the prompt reads $env:DEV_TERMINAL_THEME).
 Set-DTSessionColors $DevTerminalState.theme
