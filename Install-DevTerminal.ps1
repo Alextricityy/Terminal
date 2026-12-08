@@ -9,7 +9,9 @@
     2. Font       CaskaydiaCove Nerd Font, per-user (no admin needed)
     3. Modules    PSReadLine, Terminal-Icons, PSFzf, CompletionPredictor, posh-git
     4. Config     points $PROFILE at this repo's profile, merges the kit into
-                  Windows Terminal's settings.json, sets delta as git's pager
+                  Windows Terminal's settings.json, sets delta as git's pager,
+                  checks ssh-agent and points git at Windows' OpenSSH, and gives
+                  Claude Code the themed status line and the terminal bell
 
     Nothing is copied out of the repo: the profile, prompt, shader and
     backgrounds are used in place, so `git pull` updates them. If you move
@@ -36,6 +38,8 @@
     Windows) so Terminal doesn't complain. Prompt icons won't render until a
     Nerd Font is installed.
 
+.PARAMETER SkipClaude
+    Leave Claude Code's settings (~/.claude/settings.json) alone.
 .PARAMETER WhatIfOnly
     Show what would happen without changing anything.
 
@@ -54,6 +58,7 @@ param(
     [switch]$SkipFont,
     [switch]$SkipModules,
     [switch]$SkipConfig,
+    [switch]$SkipClaude,
     [switch]$WhatIfOnly,
     [string]$Theme,
     [ValidateSet('On', 'Off')][string]$Glow,
@@ -124,6 +129,7 @@ if (-not $SkipTools) {
             @{ Id = 'GitHub.cli';                 Label = 'GitHub CLI';        Probe = 'gh' }
             @{ Id = 'JesseDuffield.lazygit';      Label = 'lazygit';           Probe = 'lazygit' }
             @{ Id = 'dandavison.delta';           Label = 'delta (git pager)'; Probe = 'delta' }
+            @{ Id = 'JesseDuffield.Lazydocker';   Label = 'lazydocker';        Probe = 'lazydocker' }
             @{ Id = 'CoreyButler.NVMforWindows';  Label = 'nvm for Windows';   Probe = 'nvm' }
             @{ Id = 'pnpm.pnpm';                  Label = 'pnpm';              Probe = 'pnpm' }
             @{ Id = 'Microsoft.DotNet.SDK.10';    Label = '.NET 10 SDK' }
@@ -200,6 +206,10 @@ if (-not $SkipConfig) {
     Install-DTProfile -DryRun:$dry
     Update-TerminalSettings -State $state -DryRun:$dry -FontFace $fontFace
     Set-DTGitDelta -DryRun:$dry
+    Set-DTSshAgent -DryRun:$dry
+    if ($SkipClaude) { Write-DTSkip 'Claude Code settings (-SkipClaude)' }
+    elseif (-not (Get-Command claude -ErrorAction SilentlyContinue)) { Write-DTSkip 'Claude Code not installed; leaving its settings alone' }
+    else { Set-DTClaudeCode -DryRun:$dry }
 }
 else { Write-DTStep '4/4  Config: skipped' }
 
@@ -225,6 +235,9 @@ completely first (every window): fonts are only picked up at start.
   palette cyberpunk      show a theme's colours without switching
   theme -Glow On         neon glow
   theme -Background Static | None
+  layout agents          two Claude Code panes and lazygit, in a new tab (layout: list them)
+  cw <branch>            a worktree for the branch, with Claude Code in a new tab
+  s                      pick an SSH host from ~/.ssh/config, open it in a new tab
 
 '@ -ForegroundColor Gray
 

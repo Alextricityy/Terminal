@@ -78,9 +78,24 @@ Describe 'Theme <Name>' -ForEach $ThemeNames {
     It 'has a complete main scheme' {
         foreach ($k in $schemeKeys) { $t.terminal.main.Contains($k) | Should -BeTrue -Because "main needs $k" }
     }
-    It 'gives admin and night their own background' {
-        $t.terminal.admin.background | Should -Not -BeNullOrEmpty
-        $t.terminal.night.background | Should -Not -BeNullOrEmpty
+    It 'gives every role other than main its own background' {
+        foreach ($role in Get-DTRoles | Where-Object { $_ -ne 'main' }) {
+            $t.terminal[$role].background | Should -Not -BeNullOrEmpty -Because "$role needs a background"
+        }
+    }
+    It 'has a tab colour for admin, remote and agent that white tab titles read on' {
+        $lum = { param($hex) $c = 1, 3, 5 | ForEach-Object { $v = [Convert]::ToInt32($hex.Substring($_, 2), 16) / 255; if ($v -le 0.04045) { $v / 12.92 } else { [Math]::Pow(($v + 0.055) / 1.055, 2.4) } }
+                 0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2] }
+        foreach ($role in 'admin', 'remote', 'agent') {
+            $t.tabs[$role] | Should -Match '^#[0-9A-Fa-f]{6}$'
+            (1.05 / ((& $lum $t.tabs[$role]) + 0.05)) | Should -BeGreaterOrEqual 4.5 -Because "$role's tab title must stay readable"
+        }
+    }
+    It 'has a window theme: window, tab row and tabs, in Terminal''s colour values' {
+        foreach ($part in 'window', 'tabRow', 'tab') { $t.chrome.Contains($part) | Should -BeTrue }
+        foreach ($v in $t.chrome.tabRow.Values + $t.chrome.tab.Values + $t.chrome.window.frame + $t.chrome.window.unfocusedFrame) {
+            $v | Should -Match '^(#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?|terminalBackground|accent|always|hover|never|activeOnly)$'
+        }
     }
     It 'defines the same prompt, syntax and fzf keys as Outrun' {
         @($t.prompt.PSBase.Keys | Sort-Object) | Should -Be @($ref.prompt.PSBase.Keys | Sort-Object)
@@ -97,7 +112,7 @@ Describe 'Theme <Name>' -ForEach $ThemeNames {
     }
     It 'uses #RRGGBB colours throughout' {
         $hex = '^#[0-9A-Fa-f]{6}$'
-        foreach ($section in $t.terminal.main, $t.terminal.admin, $t.terminal.night, $t.prompt, $t.syntax, $t.fzf) {
+        foreach ($section in @($t.terminal.Values) + $t.prompt, $t.syntax, $t.fzf) {
             foreach ($v in $section.Values) { $v | Should -Match $hex }
         }
     }
