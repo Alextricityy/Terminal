@@ -6,9 +6,9 @@ prompt, and the command-line tools for Node/TypeScript and .NET work.
 
 ![Vaporwave with the glow on](docs/vaporwave.png)
 
-| Outrun | Cyberpunk |
-|---|---|
-| ![Outrun with the glow on](docs/outrun.png) | ![Cyberpunk with the glow on](docs/cyberpunk.png) |
+| Outrun | Cyberpunk | Vaporwave '95 |
+|---|---|---|
+| ![Outrun with the glow on](docs/outrun.png) | ![Cyberpunk with the glow on](docs/cyberpunk.png) | ![Vaporwave '95: flat, no art, glow off, in the VS Code theme's colours](docs/vaporwave95.png) |
 
 ## Install
 
