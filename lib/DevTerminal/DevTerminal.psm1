@@ -726,7 +726,7 @@ function Install-DTModule {
         pwsh 7.4+); falls back to Install-Module, passing only the parameters
         the installed PowerShellGet actually has.
     #>
-    param([Parameter(Mandatory)][string]$Name, [switch]$Prerelease, [switch]$DryRun)
+    param([Parameter(Mandatory)][string]$Name, [switch]$DryRun)
 
     if (Get-Module -ListAvailable -Name $Name) { Write-DTSkip "$Name already installed"; return }
     if ($DryRun) { Write-DTWould "install module $Name"; return }
@@ -734,7 +734,6 @@ function Install-DTModule {
     if (Get-Command Install-PSResource -ErrorAction SilentlyContinue) {
         try {
             $p = @{ Name = $Name; Scope = 'CurrentUser'; TrustRepository = $true; ErrorAction = 'Stop' }
-            if ($Prerelease) { $p.Prerelease = $true }
             Install-PSResource @p
             Write-DTOk "module $Name"
             return
@@ -746,11 +745,27 @@ function Install-DTModule {
         $p = @{ Name = $Name; Scope = 'CurrentUser'; Force = $true; ErrorAction = 'Stop' }
         if ($supported -contains 'AcceptLicense') { $p.AcceptLicense = $true }
         if ($supported -contains 'AllowClobber')  { $p.AllowClobber = $true }
-        if ($Prerelease -and $supported -contains 'AllowPrerelease') { $p.AllowPrerelease = $true }
         Install-Module @p
         Write-DTOk "module $Name"
     }
     catch { Write-DTFail "module $Name -- $($_.Exception.Message)" }
+}
+
+function Install-DTNode {
+    <#
+        The latest LTS Node through fnm, unless fnm already has a version.
+        fnm makes the first version it installs the default, which the
+        profile's `fnm env` puts on PATH in every shell.
+    #>
+    param([switch]$DryRun)
+    if (-not (Get-Command fnm -ErrorAction SilentlyContinue)) { Write-DTSkip 'fnm not installed; no Node'; return }
+    $versions = @(fnm list 2>$null | Where-Object { $_ -match 'v\d+\.\d+' })
+    if ($versions.Count) { Write-DTSkip "Node already installed with fnm ($($versions.Count) version(s))"; return }
+    if ($DryRun) { Write-DTWould 'install the latest LTS Node with fnm'; return }
+    Write-DTInfo 'installing the latest LTS Node with fnm ...'
+    $out = fnm install --lts 2>&1 | Out-String
+    if ($LASTEXITCODE -eq 0) { Write-DTOk 'Node (latest LTS, fnm default)' }
+    else { Write-DTFail "fnm install --lts (exit $LASTEXITCODE)"; Write-Verbose $out }
 }
 
 

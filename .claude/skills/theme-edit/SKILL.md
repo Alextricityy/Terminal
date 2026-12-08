@@ -43,8 +43,8 @@ Every colour lives in `themes/<name>.json` (read CLAUDE.md's Architecture sectio
    `terminal-preview-harness` memory: content-only reloads, `profiles.defaults` beating fragment values, the
    oh-my-posh init cache in `%LOCALAPPDATA%\pwsh-profile-cache` (delete it afterwards), and Terminal caching art by
    path (point at a renamed copy). Back up Terminal's `settings.json` first and confirm it's byte-identical afterwards.
-5. Docs: README's Themes table (backgrounds, lead colours, art opacity), the theme paragraphs, the Contrast section,
-   and the README screenshots `docs/<name>.png` (glow on, 1500×860, `tools/screenshots/Capture-Screenshot.ps1` runs
+5. Docs: `docs/guide.md`'s Themes table (backgrounds, lead colours, art opacity), the theme paragraphs, the Contrast
+   section, and the README screenshots `docs/<name>.png` (glow on, 1500×860, `tools/screenshots/Capture-Screenshot.ps1` runs
    `Demo.ps1`). Take screenshots with the shell in the main checkout (on `main`), so
    the prompt and `git log` don't show a temp path or stray branches.
 6. Vaporwave only: `sites/vaporwave` in VPS-Monorepo mirrors `themes/vaporwave.json` in

@@ -37,6 +37,7 @@
         'ConvertTo-DTKeyChord'
         'Install-WingetPackage'
         'Install-DTModule'
+        'Install-DTNode'
         'Install-NerdFont'
         'Install-DTProfile'
         'Set-DTGitDelta'

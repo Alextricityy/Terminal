@@ -45,6 +45,45 @@ Describe 'Install-DTProfile' {
     }
 }
 
+Describe 'Install-DTNode' {
+    BeforeEach {
+        # A stand-in fnm: records its calls, lists $global:fnmVersions.
+        $global:fnmCalls = [System.Collections.Generic.List[string]]::new()
+        $global:fnmVersions = @()
+        function global:fnm {
+            $global:fnmCalls.Add("$args")
+            $global:LASTEXITCODE = 0
+            if ($args[0] -eq 'list') { $global:fnmVersions }
+        }
+    }
+    AfterEach { Remove-Item -LiteralPath 'Function:\fnm' -ErrorAction SilentlyContinue }
+    AfterAll {
+        Remove-Item -LiteralPath 'Function:\fnm' -ErrorAction SilentlyContinue
+        Remove-Variable fnmCalls, fnmVersions -Scope Global -ErrorAction SilentlyContinue
+    }
+
+    It 'installs the latest LTS when fnm has no Node yet' {
+        $global:fnmVersions = @('* system')
+        Install-DTNode 6>$null
+        $global:fnmCalls | Should -Contain 'install --lts'
+    }
+    It 'leaves an fnm that already has a Node alone' {
+        $global:fnmVersions = @('* v22.12.0 default', '* system')
+        Install-DTNode 6>$null
+        $global:fnmCalls | Should -Not -Contain 'install --lts'
+    }
+    It 'installs nothing with -DryRun' {
+        Install-DTNode -DryRun 6>$null
+        $global:fnmCalls | Should -Not -Contain 'install --lts'
+    }
+    It 'skips without fnm' {
+        Remove-Item -LiteralPath 'Function:\fnm'
+        Mock Get-Command -ModuleName DevTerminal -ParameterFilter { $Name -eq 'fnm' } { $null }
+        { Install-DTNode 6>$null } | Should -Not -Throw
+        $global:fnmCalls | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Set-TerminalTheme' {
     BeforeAll {
         $script:realLocalAppData = $env:LOCALAPPDATA
