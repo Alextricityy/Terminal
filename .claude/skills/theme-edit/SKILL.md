@@ -21,14 +21,16 @@ Every colour lives in `themes/<name>.json` (read CLAUDE.md's Architecture sectio
 
 ## Steps
 
-1. Edit `themes/<name>.json`: `terminal.main` (and the `admin`/`night` overrides), plus `prompt`, `syntax` and `fzf`,
-   which reuse the same hexes. Update `description` if the character changes (`palette` prints it).
+1. Edit `themes/<name>.json`: `terminal.main` (and the `admin`/`night`/`remote`/`agent` overrides), plus `prompt`,
+   `syntax` and `fzf`, which reuse the same hexes. `tabs` (admin, remote, agent) must stay dark enough for white tab
+   titles (4.5:1, tested); `chrome` is the window theme (tab row in the night background, inactive tabs a shade
+   lighter, `frame` the theme's pink). Update `description` if the character changes (`palette` prints it).
 2. For art changes, edit the generator and run it (`python -m pip install -r tools/backgrounds/requirements.txt` once):
    `python tools/backgrounds/<name>.py`. Loops must stay seamless: everything animated completes whole cycles over
    `FRAMES`. Each generator grades its art to `MAX_LUMINANCE`.
 3. Regenerate and check, from the worktree root, in pwsh:
    ```powershell
-   ./tools/Build-Themes.ps1                     # prompt palettes + terminal/<theme>-shadow/-glow.hlsl
+   ./tools/Build-Themes.ps1                     # prompt/*.omp.json palettes + terminal/<theme>-shadow/-glow/-dim.hlsl
    ./tools/Build-Themes.ps1 -Check
    Get-ChildItem terminal/*-*.hlsl | ForEach-Object { ./tools/Test-Shader.ps1 $_.FullName }
    ./tools/Test-Contrast.ps1 -All -Strict

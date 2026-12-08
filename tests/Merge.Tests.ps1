@@ -8,11 +8,13 @@ BeforeAll {
     $script:User = Read-DTJson (Join-Path $PSScriptRoot 'fixtures\user-settings.json')
     $script:Themes = Resolve-DTThemeSet
 
-    function New-State($Theme = 'outrun', $Glow = $false, $Background = 'animated', $Opacity = $null) {
-        [pscustomobject]@{ theme = $Theme; glow = $Glow; background = $Background; opacity = $Opacity }
+    $script:Layouts = Get-DTLayout
+    function New-State($Theme = 'outrun', $Glow = $false, $Background = 'animated', $Opacity = $null, $Dim = $true) {
+        [pscustomobject]@{ theme = $Theme; glow = $Glow; background = $Background; opacity = $Opacity; dim = $Dim }
     }
-    function New-Context($Vs = $null, $FontFace = $null) {
-        @{ Root = $Root; Themes = $Themes; DevDir = '%USERPROFILE%\source'; VsInstall = $Vs; FontFace = $FontFace }
+    function New-Context($Vs = $null, $FontFace = $null, $Claude = $false, [string[]]$SshHosts = @()) {
+        @{ Root = $Root; Themes = $Themes; DevDir = '%USERPROFILE%\source'; VsInstall = $Vs; FontFace = $FontFace
+           Claude = $Claude; SshHosts = $SshHosts; Layouts = $Layouts }
     }
     function Get-Profile($Settings, $Name) { $Settings.profiles.list | Where-Object { $_.name -eq $Name } }
     function Merge($State = (New-State), $Context = (New-Context), [switch]$ThemeOnly, $From = $User) {
@@ -48,9 +50,8 @@ Describe 'Merge-TerminalSettings' {
         It 'replaces a user scheme with a kit scheme name, and adds all themes'' schemes' {
             @($m.schemes | Where-Object name -eq 'Outrun').Count | Should -Be 1
             ($m.schemes | Where-Object name -eq 'Outrun').background | Should -Be '#0E0A1F'
-            foreach ($n in 'Outrun', 'Outrun Admin', 'Outrun Night', 'Vaporwave', 'Vaporwave Admin', 'Vaporwave Night',
-                     'Cyberpunk', 'Cyberpunk Admin', 'Cyberpunk Night') {
-                $m.schemes.name | Should -Contain $n
+            foreach ($t in 'Outrun', 'Vaporwave', 'Cyberpunk') {
+                foreach ($n in $t, "$t Admin", "$t Night", "$t Remote", "$t Agent") { $m.schemes.name | Should -Contain $n }
             }
         }
         It 'leaves no unresolved @placeholders' {
@@ -147,6 +148,125 @@ Describe 'Merge-TerminalSettings' {
 
             $none = Merge -State (New-State outrun $false none) -From $on
             (Get-Profile $none 'PowerShell').Contains('experimental.pixelShaderPath') | Should -BeFalse
+        }
+    }
+
+    Context 'window theme and tab colours' {
+        It 'adds every theme''s window theme and selects the active one' {
+            $m = Merge -State (New-State vaporwave)
+            foreach ($n in 'Outrun', 'Vaporwave', 'Cyberpunk') { $m.themes.name | Should -Contain $n }
+            $m.theme | Should -Be 'Vaporwave'
+            ($m.themes | Where-Object name -eq 'Vaporwave').tab.background | Should -Be 'terminalBackground'
+        }
+        It 'keeps the user''s own window themes' {
+            $user = Read-DTJson (Join-Path $PSScriptRoot 'fixtures\user-settings.json')
+            $user['themes'] = @([ordered]@{ name = 'Mine'; tab = [ordered]@{ background = '#000000' } })
+            (Merge -From $user).themes.name | Should -Contain 'Mine'
+        }
+        It 'switches the window theme with the colours, unless the user picked their own' {
+            $installed = Merge
+            (Merge -ThemeOnly -State (New-State cyberpunk) -From $installed).theme | Should -Be 'Cyberpunk'
+            $installed.theme = 'Mine'
+            (Merge -ThemeOnly -State (New-State cyberpunk) -From $installed).theme | Should -Be 'Mine'
+        }
+        It 'gives role profiles the theme''s tab colour, and leaves the main profile''s alone' {
+            $m = Merge -State (New-State vaporwave)
+            $tabs = (Read-DTJson (Join-Path $Root 'themes\vaporwave.json')).tabs
+            (Get-Profile $m 'PowerShell (Admin)').tabColor | Should -Be $tabs.admin
+            (Get-Profile $m 'SSH').tabColor | Should -Be $tabs.remote
+            (Get-Profile $m 'Claude Code').tabColor | Should -Be $tabs.agent
+            (Get-Profile $m 'PowerShell').tabColor | Should -Be '#123456'
+            (Get-Profile (Merge -ThemeOnly -State (New-State cyberpunk) -From $m) 'SSH').tabColor |
+                Should -Be (Read-DTJson (Join-Path $Root 'themes\cyberpunk.json')).tabs.remote
+        }
+    }
+
+    Context 'unfocused panes' {
+        It 'dims unfocused panes with the theme''s dim shader, and fades the art' {
+            $p = Get-Profile (Merge -State (New-State vaporwave)) 'PowerShell'
+            $p.unfocusedAppearance['experimental.pixelShaderPath'] | Should -BeLike '*terminal\vaporwave-dim.hlsl'
+            $p.unfocusedAppearance.backgroundImageOpacity | Should -Be ([Math]::Round($p.backgroundImageOpacity * 0.5, 3))
+            (Get-Profile (Merge) 'PowerShell (Admin)').unfocusedAppearance.Contains('backgroundImageOpacity') | Should -BeFalse
+        }
+        It 'removes the dimming when dim is off, keeping the user''s own unfocused settings' {
+            $on = Merge
+            (Get-Profile $on 'PowerShell').unfocusedAppearance['cursorShape'] = 'emptyBox'
+            $off = Merge -State (New-State -Dim $false) -From $on
+            (Get-Profile $off 'PowerShell').unfocusedAppearance.Keys | Should -Be @('cursorShape')
+            (Get-Profile $off 'PowerShell (Admin)').Contains('unfocusedAppearance') | Should -BeFalse
+        }
+        It 'leaves profiles without a role undimmed' {
+            (Get-Profile (Merge) 'My SSH box').Contains('unfocusedAppearance') | Should -BeFalse
+        }
+    }
+
+    Context 'Claude Code' {
+        It 'hides the Claude Code profile and drops its actions when Claude Code is not installed' {
+            $m = Merge
+            (Get-Profile $m 'Claude Code').hidden | Should -BeTrue
+            $m.actions.id | Should -Not -Contain 'User.DevTerminal.NewTabAgent'
+            $m.newTabMenu | Where-Object { $_['profile'] -eq (Get-Profile $m 'Claude Code').guid } | Should -BeNullOrEmpty
+        }
+        It 'runs Claude Code in the agent colours when it is installed' {
+            $m = Merge -Context (New-Context -Claude $true) -State (New-State vaporwave)
+            $p = Get-Profile $m 'Claude Code'
+            $p.hidden | Should -BeFalse
+            $p.commandline | Should -Be 'pwsh.exe -NoLogo -NoExit -Command claude'
+            $p.colorScheme | Should -Be 'Vaporwave Agent'
+            ($m.actions | Where-Object id -eq 'User.DevTerminal.NewTabAgent').command.profile | Should -Be 'Claude Code'
+            ($m.keybindings | Where-Object id -eq 'User.DevTerminal.NewTabAgent').keys | Should -Be 'ctrl+shift+4'
+        }
+    }
+
+    Context 'SSH hosts' {
+        BeforeAll {
+            $script:withHosts = Merge -Context (New-Context -SshHosts 'devbox', 'vps')
+            $script:guid = New-DTSshProfileGuid 'devbox'
+        }
+
+        It 'adds a profile per host, in the remote colours' {
+            $p = $withHosts.profiles.list | Where-Object guid -eq $guid
+            $p.name | Should -Be 'devbox'
+            $p.commandline | Should -Be 'ssh.exe devbox'
+            $p.colorScheme | Should -Be 'Outrun Remote'
+            $p.tabColor | Should -Not -BeNullOrEmpty
+        }
+        It 'lists them in the new-tab menu''s Remote folder' {
+            $folder = $withHosts.newTabMenu | Where-Object { $_['name'] -eq 'Remote' }
+            $folder.entries.profile | Should -Be @($guid, (New-DTSshProfileGuid 'vps'))
+        }
+        It 'keeps the user''s own SSH profiles and their scheme' {
+            (Get-Profile $withHosts 'My SSH box').colorScheme | Should -Be 'My Scheme'
+        }
+        It 'removes the profile of a host that has gone from ~/.ssh/config' {
+            $m = Merge -Context (New-Context -SshHosts 'vps') -From $withHosts
+            $m.profiles.list.guid | Should -Not -Contain $guid
+            $m.profiles.list.guid | Should -Contain (New-DTSshProfileGuid 'vps')
+        }
+        It 'keeps a host profile the user renamed, and recolours it on a theme switch' {
+            ($withHosts.profiles.list | Where-Object guid -eq $guid).name = 'homelab'
+            $again = Merge -Context (New-Context -SshHosts 'devbox', 'vps') -From $withHosts
+            @($again.profiles.list | Where-Object guid -eq $guid).Count | Should -Be 1
+            $switched = Merge -ThemeOnly -State (New-State cyberpunk) -From $again
+            ($switched.profiles.list | Where-Object guid -eq $guid).colorScheme | Should -Be 'Cyberpunk Remote'
+        }
+        It 'is idempotent' {
+            $m = Merge -Context (New-Context -SshHosts 'devbox', 'vps')
+            ConvertTo-DTJsonText (Merge -Context (New-Context -SshHosts 'devbox', 'vps') -From $m) | Should -Be (ConvertTo-DTJsonText $m)
+        }
+    }
+
+    Context 'layouts' {
+        It 'adds an action per layout without parameters, in the menu''s Layouts folder' {
+            $m = Merge
+            $m.actions.id | Should -Contain 'User.DevTerminal.Layout.agents'
+            $m.actions.id | Should -Not -Contain 'User.DevTerminal.Layout.ssh'
+            ($m.newTabMenu | Where-Object { $_['name'] -eq 'Layouts' }).entries.id | Should -Contain 'User.DevTerminal.Layout.dev'
+        }
+        It 'removes the action of a layout that no longer exists' {
+            $old = Read-DTJson (Join-Path $PSScriptRoot 'fixtures\user-settings.json')
+            $old.actions = @($old.actions) + [ordered]@{ id = 'User.DevTerminal.Layout.gone'; command = 'nextTab' }
+            (Merge -From $old).actions.id | Should -Not -Contain 'User.DevTerminal.Layout.gone'
         }
     }
 

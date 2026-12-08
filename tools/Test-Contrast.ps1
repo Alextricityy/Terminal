@@ -11,9 +11,9 @@
     (the theme's "shadow" colour and opacity). Checking against the flat background would be
     optimistic, because text that crosses the sun has to stay readable too.
     "Brightest area" is the brightest 9x9-pixel average, roughly one glyph,
-    so a single-pixel star doesn't count but the sun does. The admin and
-    night schemes have no image, so they are checked against their flat
-    background.
+    so a single-pixel star doesn't count but the sun does. The other roles'
+    schemes (admin, night, remote, agent) have no image, so they are checked
+    against their flat background.
 
     Every colour must reach WCAG AA for normal text (4.5:1), except the ones the
     theme lists under "accents", which only need AA for large text (3:1). Accents
@@ -116,7 +116,7 @@ $rows = foreach ($name in $names) {
     $alpha = if ($null -ne $Opacity) { $Opacity } else { [double]$bg.opacity }
     $shadow = @{ Opacity = [double]$t.Data.shadow.opacity; Color = ConvertFrom-Hex $t.Data.shadow.color }
 
-    foreach ($role in 'main', 'admin', 'night') {
+    foreach ($role in $t.Schemes.Keys) {
         $scheme = $t.Schemes[$role]
         $backdrop = ConvertFrom-Hex $scheme.background
         $against = 'flat background'

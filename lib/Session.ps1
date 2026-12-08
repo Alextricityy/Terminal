@@ -53,8 +53,9 @@ function Get-DTState {
           glow        neon glow pixel shader on/off
           background  animated | static | none
           opacity     background opacity, or $null for the theme's default
+          dim         dim panes (and windows) that don't have focus
     #>
-    $state = [ordered]@{ theme = $script:DTDefaultTheme; glow = $false; background = 'animated'; opacity = $null }
+    $state = [ordered]@{ theme = $script:DTDefaultTheme; glow = $false; background = 'animated'; opacity = $null; dim = $true }
     $path = Get-DTStatePath
     if (Test-Path $path) {
         try {
