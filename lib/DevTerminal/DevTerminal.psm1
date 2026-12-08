@@ -695,7 +695,250 @@ function Update-TerminalSettings {
 
 #endregion
 
+#region Windows Terminal settings removal -----------------------------------
+
+# Profiles in terminal/settings.json that Terminal makes itself. The uninstall
+# takes the kit's fields off them; the kit's other profiles are deleted.
+$script:BuiltInProfiles = @(
+    '{574e775e-4f2a-5b96-ac1e-a2962a402336}'   # PowerShell (7)
+    '{61c54bbd-c2c6-5271-96e7-009a87ff44bf}'   # Windows PowerShell
+    '{0caa0dad-35be-5f56-a8ff-afceeeaa6101}'   # Command Prompt
+    '{b453ae62-4e3d-5e58-b989-0a998ec441b8}'   # Azure Cloud Shell
+)
+
+# Font faces the install may have set (see Get-DTNerdFontFace and -FallbackFont).
+$script:KitFontFaces = @('CaskaydiaCove NF', 'CaskaydiaCove Nerd Font', 'Cascadia Mono')
+
+function Remove-DTMatchingKeys {
+    <# Removes from Target every key whose value equals Source's. Nested objects are compared key by key, and go once empty. #>
+    param([System.Collections.IDictionary]$Target, [System.Collections.IDictionary]$Source)
+    foreach ($k in @($Source.PSBase.Keys)) {
+        if (-not $Target.Contains($k)) { continue }
+        if ($Source[$k] -is [System.Collections.IDictionary] -and $Target[$k] -is [System.Collections.IDictionary]) {
+            Remove-DTMatchingKeys -Target $Target[$k] -Source $Source[$k]
+            if (-not $Target[$k].Count) { $Target.Remove($k) }
+        }
+        elseif ((ConvertTo-DTCanonicalJson $Target[$k]) -eq (ConvertTo-DTCanonicalJson $Source[$k])) { $Target.Remove($k) }
+    }
+}
+
+function Test-DTKitFile {
+    <# Whether a path ends in one of the kit's shaders or background images (given relative to the repo), wherever the repo is. #>
+    param($Value, [string[]]$Files)
+    if ($Value -isnot [string]) { return $false }
+    $v = $Value.Replace('/', '\')
+    foreach ($f in $Files) { if ($v.EndsWith("\$f", [StringComparison]::OrdinalIgnoreCase)) { return $true } }
+    $false
+}
+
+function Clear-DTThemeFields {
+    <# The inverse of Set-DTThemeFields: takes the kit's scheme, tab colour, art and shaders off one profile. #>
+    param([System.Collections.IDictionary]$Entry, [string[]]$Schemes, [string[]]$TabColors, [string[]]$Files)
+    if ($Entry['colorScheme'] -and $Entry['colorScheme'] -in $Schemes) {
+        $Entry.Remove('colorScheme')
+        if ($Entry['tabColor'] -and $Entry['tabColor'] -in $TabColors) { $Entry.Remove('tabColor') }
+    }
+    if (Test-DTKitFile $Entry[$script:ShaderKey] $Files) { $Entry.Remove($script:ShaderKey) }
+    if (Test-DTKitFile $Entry['backgroundImage'] $Files) { foreach ($k in $script:BackgroundKeys) { $Entry.Remove($k) } }
+    $unfocused = $Entry['unfocusedAppearance']
+    if ($unfocused -is [System.Collections.IDictionary] -and (Test-DTKitFile $unfocused[$script:ShaderKey] $Files)) {
+        $unfocused.Remove($script:ShaderKey)
+        $unfocused.Remove('backgroundImageOpacity')
+        if (-not $unfocused.Count) { $Entry.Remove('unfocusedAppearance') }
+    }
+}
+
+function Remove-TerminalSettings {
+    <#
+    .SYNOPSIS
+        Takes the kit back out of a user's Windows Terminal settings, and
+        returns the result: the inverse of Merge-TerminalSettings.
+
+    .DESCRIPTION
+          globals     the ones still at the base file's value go, so Terminal's
+                      defaults return; so do the window theme if it is one of
+                      the kit's, and the new-tab menu. defaultProfile stays,
+                      unless it names a profile deleted here (then PowerShell 7)
+          defaults    the keys still at the base's value go, and the kit's font
+                      face and colour scheme
+          profiles    the kit's own (Admin, Claude Code, SSH, VS, Node REPL) and
+                      the SSH host profiles are deleted. Terminal's own
+                      (PowerShell, Windows PowerShell, Command Prompt, Azure)
+                      lose the fields still at the base's value. Every profile
+                      loses the kit's schemes, tab colours, art and shaders.
+          schemes, window themes, actions and keybindings: the kit's go
+
+        What the user set or changed after installing stays. Pure, like the
+        merge: the themes come in $Context.Themes.
+    #>
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Settings,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Base,
+        [Parameter(Mandatory)][hashtable]$Context
+    )
+
+    $out    = Copy-DTValue $Settings
+    $themes = @($Context.Themes.Values)
+    $kit = @{
+        Schemes   = @($themes | ForEach-Object { $_.SchemeNames.Values })
+        TabColors = @($themes | ForEach-Object { if ($_.Tabs) { $_.Tabs.Values } })
+        # Relative to the repo; glow.hlsl and shadow.hlsl are older installs' shaders.
+        Files     = @(
+            'terminal\glow.hlsl', 'terminal\shadow.hlsl'
+            foreach ($t in $themes) {
+                foreach ($s in $t.Shaders.Values) { 'terminal\' + (Split-Path -Leaf $s) }
+                foreach ($f in @($t.Data.background.animated, $t.Data.background.static)) { if ($f) { 'themes\' + ($f -replace '/', '\') } }
+            }
+        )
+    }
+    $chromeNames = @($themes | ForEach-Object { $_.Chrome.name })
+
+    # --- globals
+    foreach ($k in $Base.PSBase.Keys) {
+        if ($k -in $script:ReservedKeys -or $k -in 'theme', 'newTabMenu', 'defaultProfile') { continue }
+        if ($out.Contains($k) -and (ConvertTo-DTCanonicalJson $out[$k]) -eq (ConvertTo-DTCanonicalJson $Base[$k])) { $out.Remove($k) }
+    }
+    if ($out['theme'] -and $out['theme'] -in $chromeNames) { $out.Remove('theme') }
+    if ($Base.Contains('newTabMenu')) { $out.Remove('newTabMenu') }
+
+    # --- profiles
+    $deleted = @()
+    $profiles = $out['profiles']
+    if ($profiles -is [System.Collections.IDictionary]) {
+        $d = $profiles['defaults']
+        if ($d -is [System.Collections.IDictionary]) {
+            if ($d['font'] -is [System.Collections.IDictionary] -and $d['font']['face'] -in $script:KitFontFaces) { $d['font'].Remove('face') }
+            $baseDefaults = Copy-DTValue $Base.profiles.defaults
+            $baseDefaults.Remove('colorScheme')
+            Remove-DTMatchingKeys -Target $d -Source $baseDefaults
+            if ($d['font'] -is [System.Collections.IDictionary] -and -not $d['font'].Count) { $d.Remove('font') }
+            Clear-DTThemeFields -Entry $d @kit
+        }
+
+        $kept = [System.Collections.Generic.List[object]]::new()
+        foreach ($p in @($profiles['list'])) {
+            if ($p -isnot [System.Collections.IDictionary]) { if ($null -ne $p) { $kept.Add($p) }; continue }
+            $guid = "$($p['guid'])"
+            $b = $Base.profiles.list | Where-Object { $_.guid -eq $guid } | Select-Object -First 1
+            if (($b -and $guid -notin $script:BuiltInProfiles) -or (Get-DTSshProfileHost $p)) {
+                $deleted += $guid, "$($p['name'])"
+                continue
+            }
+            if ($b) {
+                $fields = Copy-DTValue $b
+                foreach ($k in @($fields.PSBase.Keys)) {
+                    if ($k -in 'guid', 'name', 'source' -or "$($fields[$k])".StartsWith('@')) { $fields.Remove($k) }
+                }
+                Remove-DTMatchingKeys -Target $p -Source $fields
+                if ($b['startingDirectory'] -eq '@devdir' -and $p['startingDirectory'] -in '%USERPROFILE%\source', '%USERPROFILE%') {
+                    $p.Remove('startingDirectory')
+                }
+            }
+            Clear-DTThemeFields -Entry $p @kit
+            $kept.Add($p)
+        }
+        if ($profiles.Contains('list')) { $profiles['list'] = $kept }
+    }
+    if ($out['defaultProfile'] -and $out['defaultProfile'] -in $deleted) { $out['defaultProfile'] = $script:BuiltInProfiles[0] }
+
+    # --- schemes, window themes, actions, keybindings
+    $filter = {
+        param($Key, [scriptblock]$IsKit)
+        if (-not $out.Contains($Key)) { return }
+        $list = [System.Collections.Generic.List[object]]::new()
+        foreach ($item in @($out[$Key])) { if ($null -ne $item -and -not (& $IsKit $item)) { $list.Add($item) } }
+        $out[$Key] = $list
+    }
+    & $filter 'schemes'     { param($s) $s -is [System.Collections.IDictionary] -and $s['name'] -in $kit.Schemes }
+    & $filter 'themes'      { param($w) $w -is [System.Collections.IDictionary] -and $w['name'] -in $chromeNames }
+    # Actions: the kit's ids, and copies Terminal saved of the kit's actions
+    # from an older install (same command, a generated id), and any that open a
+    # profile deleted above; then every keybinding to an action that went.
+    $kitCommands = @($Base.actions | ForEach-Object { ConvertTo-DTCanonicalJson $_['command'] })
+    $goneIds = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    & $filter 'actions' {
+        param($a)
+        if ($a -isnot [System.Collections.IDictionary]) { return $false }
+        $cmd = $a['command']
+        $gone = "$($a['id'])".StartsWith('User.DevTerminal.') -or
+            ($a.Contains('command') -and (ConvertTo-DTCanonicalJson $cmd) -in $kitCommands) -or
+            ($cmd -is [System.Collections.IDictionary] -and $cmd['profile'] -and "$($cmd['profile'])" -in $deleted)
+        if ($gone -and $a['id']) { [void]$goneIds.Add($a['id']) }
+        $gone
+    }
+    & $filter 'keybindings' {
+        param($k)
+        $k -is [System.Collections.IDictionary] -and ("$($k['id'])".StartsWith('User.DevTerminal.') -or ($k['id'] -and $goneIds.Contains($k['id'])))
+    }
+
+    return $out
+}
+
+function Uninstall-TerminalSettings {
+    <# Reads Windows Terminal's settings.json, takes the kit out (Remove-TerminalSettings), and writes it back after a backup. #>
+    param([switch]$DryRun, [string]$Path = (Get-TerminalSettingsPath))
+
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { Write-DTSkip 'Windows Terminal settings.json not found'; return }
+    $settings = Read-DTJson $Path
+    if ($null -eq $settings) { Write-DTSkip "$Path is empty"; return }
+    $base = Read-DTJson (Join-Path (Get-DTRoot) 'terminal\settings.json')
+    $out  = Remove-TerminalSettings -Settings $settings -Base $base -Context @{ Themes = Resolve-DTThemeSet }
+
+    if ((ConvertTo-DTJsonText $settings) -eq (ConvertTo-DTJsonText $out)) { Write-DTSkip 'settings.json has nothing of the kit''s'; return }
+    if ($DryRun) { Write-DTWould "take the kit out of $Path"; return }
+    $bak = "$Path.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+    Copy-Item -LiteralPath $Path -Destination $bak -Force
+    Write-DTInfo "backed up -> $(Split-Path -Leaf $bak)"
+    Write-DTJson -Path $Path -Data $out
+    Write-DTOk "the kit's profiles, schemes, keys and window options are out of $Path"
+}
+
+#endregion
+
 #region Install helpers ------------------------------------------------------
+
+# What the installer adds with winget. Probe: a command that shows it's there
+# however it was installed. Keep: Uninstall-DevTerminal.ps1 -Tools leaves it,
+# because more than this kit uses it.
+$script:Packages = @(
+    @{ Id = 'Microsoft.WindowsTerminal';  Label = 'Windows Terminal';                           Keep = $true }
+    @{ Id = 'JanDeDobbeleer.OhMyPosh';    Label = 'oh-my-posh';        Probe = 'oh-my-posh' }
+    @{ Id = 'junegunn.fzf';               Label = 'fzf';               Probe = 'fzf' }
+    @{ Id = 'ajeetdsouza.zoxide';         Label = 'zoxide';            Probe = 'zoxide' }
+    @{ Id = 'BurntSushi.ripgrep.MSVC';    Label = 'ripgrep';           Probe = 'rg' }
+    @{ Id = 'sharkdp.fd';                 Label = 'fd';                Probe = 'fd' }
+    @{ Id = 'sharkdp.bat';                Label = 'bat';               Probe = 'bat' }
+    @{ Id = 'eza-community.eza';          Label = 'eza';               Probe = 'eza' }
+    @{ Id = 'jqlang.jq';                  Label = 'jq';                Probe = 'jq' }
+    @{ Id = 'Git.Git';                    Label = 'Git';               Probe = 'git';           Keep = $true }
+    @{ Id = 'GitHub.cli';                 Label = 'GitHub CLI';        Probe = 'gh' }
+    @{ Id = 'JesseDuffield.lazygit';      Label = 'lazygit';           Probe = 'lazygit' }
+    @{ Id = 'dandavison.delta';           Label = 'delta (git pager)'; Probe = 'delta' }
+    @{ Id = 'JesseDuffield.Lazydocker';   Label = 'lazydocker';        Probe = 'lazydocker' }
+    @{ Id = 'Schniz.fnm';                 Label = 'fnm';               Probe = 'fnm' }
+    @{ Id = 'pnpm.pnpm';                  Label = 'pnpm';              Probe = 'pnpm' }
+)
+# Opt-in: big installs that only some stacks need.
+$script:OptionalPackages = [ordered]@{
+    DotNet = @{ Id = 'Microsoft.DotNet.SDK.10'; Label = '.NET 10 SDK';                 Keep = $true }
+    Azure  = @{ Id = 'Microsoft.AzureCLI';      Label = 'Azure CLI';   Probe = 'az';   Keep = $true }
+}
+
+# PSReadLine isn't here: PowerShell 7 ships it. File icons come from eza (ls).
+$script:Modules = @(
+    'PSFzf'                 # Ctrl+T / Ctrl+R fuzzy pickers
+    'CompletionPredictor'   # predictions from tab completion
+    'posh-git'              # git tab completion
+)
+
+function Get-DTPackage {
+    <# The winget packages the installer adds: the list above, plus the opt-in ones asked for by name (DotNet, Azure). #>
+    param([string[]]$Optional = @())
+    $script:Packages
+    foreach ($name in $Optional) { $script:OptionalPackages[$name] }
+}
+
+function Get-DTModuleName { $script:Modules }
 
 function Install-WingetPackage {
     param(
@@ -901,13 +1144,18 @@ function Set-DTGitDelta {
         return
     }
     if ($DryRun) { Write-DTWould 'set delta as the git pager'; return }
-    git config --global core.pager delta
-    git config --global interactive.diffFilter 'delta --color-only'
-    git config --global delta.navigate true
-    git config --global delta.line-numbers true
-    git config --global delta.side-by-side true
-    git config --global merge.conflictStyle zdiff3
+    foreach ($k in $script:GitDelta.Keys) { git config --global $k $script:GitDelta[$k] }
     Write-DTOk 'git uses delta as its pager'
+}
+
+# The global git settings Set-DTGitDelta writes.
+$script:GitDelta = [ordered]@{
+    'core.pager'             = 'delta'
+    'interactive.diffFilter' = 'delta --color-only'
+    'delta.navigate'         = 'true'
+    'delta.line-numbers'     = 'true'
+    'delta.side-by-side'     = 'true'
+    'merge.conflictStyle'    = 'zdiff3'
 }
 
 function Set-DTSshAgent {
@@ -981,6 +1229,130 @@ function Set-DTClaudeCode {
     if (Test-Path $Path) { Copy-Item -LiteralPath $Path -Destination "$Path.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')" -Force }
     Write-DTJson -Path $Path -Data $settings
     Write-DTOk 'Claude Code: themed status line, terminal bell when it needs you'
+}
+
+#endregion
+
+#region Uninstall helpers ----------------------------------------------------
+# The inverses of the install helpers above, for Uninstall-DevTerminal.ps1.
+# Each takes away only what is still as the kit left it, and backs a file up
+# before it changes it.
+
+function Backup-DTFile {
+    param([Parameter(Mandatory)][string]$Path)
+    $bak = "$Path.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+    Copy-Item -LiteralPath $Path -Destination $bak -Force
+    Write-DTInfo "backed up -> $(Split-Path -Leaf $bak)"
+}
+
+function Uninstall-DTProfile {
+    <#
+        Takes the loader line Install-DTProfile added (and its comment) out of
+        $PROFILE, wherever the repo is. The user's own lines stay; a profile
+        left with nothing in it is deleted.
+    #>
+    param([switch]$DryRun, [string]$Path = $PROFILE.CurrentUserCurrentHost)
+
+    if (-not (Test-Path -LiteralPath $Path)) { Write-DTSkip "no profile at $Path"; return }
+    $current = Get-Content -LiteralPath $Path -Raw
+    if ($null -eq $current) { $current = '' }
+    $pattern = '(?m)^# dev-terminal: the shared profile lives in the repo\..*(\r?\n|$)|^\. ''[^\r\n]*[\\/]profile[\\/]profile\.ps1''[ \t]*(\r?\n|$)'
+    $content = [regex]::Replace($current, $pattern, '')
+    if ($content -eq $current) { Write-DTSkip 'the profile doesn''t load the kit'; return }
+    $content = $content.TrimStart("`r", "`n")
+    if ($DryRun) { Write-DTWould "stop $Path loading the kit"; return }
+
+    Backup-DTFile $Path
+    if (-not $content.Trim()) {
+        Remove-Item -LiteralPath $Path -Force
+        Write-DTOk 'deleted the profile: it only loaded the kit'
+    }
+    else {
+        Set-Content -LiteralPath $Path -Value $content -Encoding utf8 -NoNewline
+        Write-DTOk 'the profile no longer loads the kit; your own lines are kept'
+    }
+}
+
+function Remove-DTGitSettings {
+    <#
+        Unsets the global git settings Set-DTGitDelta and Set-DTSshAgent
+        wrote, each only while it still has the kit's value.
+    #>
+    param([switch]$DryRun)
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Write-DTSkip 'git not installed'; return }
+
+    $ours = [ordered]@{}
+    foreach ($k in $script:GitDelta.Keys) { $ours[$k] = $script:GitDelta[$k] }
+    $ours['core.sshCommand'] = (Join-Path $env:SystemRoot 'System32\OpenSSH\ssh.exe') -replace '\\', '/'
+
+    $set = @($ours.Keys | Where-Object { (git config --global --get $_) -eq $ours[$_] })
+    if (-not $set) { Write-DTSkip 'git has none of the kit''s settings'; return }
+    if ($DryRun) { Write-DTWould "unset git's $($set -join ', ')"; return }
+    foreach ($k in $set) { git config --global --unset $k }
+    # An emptied [delta] section stays behind as a bare header.
+    if (-not (git config --global --get-regexp '^delta\.')) { git config --global --remove-section delta 2>$null }
+    Write-DTOk "git: unset $($set -join ', ')"
+}
+
+function Remove-DTClaudeCode {
+    <# Takes the kit's status line and terminal bell out of Claude Code's settings, if they are still the kit's. #>
+    param([switch]$DryRun, [string]$Path = (Join-Path $HOME '.claude\settings.json'))
+
+    if (-not (Test-Path -LiteralPath $Path)) { Write-DTSkip 'no Claude Code settings'; return }
+    $settings = Read-DTJson $Path
+    if ($null -eq $settings) { Write-DTSkip "$Path is empty"; return }
+    $before = ConvertTo-DTJsonText $settings
+
+    $line = $settings['statusLine']
+    if ($line -is [System.Collections.IDictionary] -and "$($line['command'])" -match 'claude\.omp\.json') { $settings.Remove('statusLine') }
+    if ($settings['preferredNotifChannel'] -eq 'terminal_bell') { $settings.Remove('preferredNotifChannel') }
+
+    if ((ConvertTo-DTJsonText $settings) -eq $before) { Write-DTSkip 'Claude Code has none of the kit''s settings'; return }
+    if ($DryRun) { Write-DTWould "take the status line and terminal bell out of $Path"; return }
+    Backup-DTFile $Path
+    Write-DTJson -Path $Path -Data $settings
+    Write-DTOk 'Claude Code: the kit''s status line and terminal bell are gone'
+}
+
+function Remove-DTState {
+    <# Deletes the saved theme choice (%LOCALAPPDATA%\dev-terminal) and the profile's caches (%LOCALAPPDATA%\pwsh-profile-cache). #>
+    param([switch]$DryRun)
+    $dirs = @((Split-Path -Parent (Get-DTStatePath)), (Join-Path $env:LOCALAPPDATA 'pwsh-profile-cache'))
+    $found = @($dirs | Where-Object { Test-Path -LiteralPath $_ })
+    if (-not $found) { Write-DTSkip 'no saved theme or caches'; return }
+    foreach ($dir in $found) {
+        if ($DryRun) { Write-DTWould "delete $dir"; continue }
+        Remove-Item -LiteralPath $dir -Recurse -Force
+        Write-DTOk "deleted $dir"
+    }
+}
+
+function Uninstall-WingetPackage {
+    param([Parameter(Mandatory)][string]$Id, [string]$Label = $Id, [switch]$DryRun)
+    $installed = winget list --id $Id --exact --accept-source-agreements 2>$null | Out-String
+    if ($installed -notmatch [regex]::Escape($Id)) { Write-DTSkip "$Label not installed with winget"; return }
+    if ($DryRun) { Write-DTWould "uninstall $Label ($Id)"; return }
+
+    Write-DTInfo "uninstalling $Label ..."
+    $out = winget uninstall --id $Id --exact --silent --accept-source-agreements --disable-interactivity 2>&1 | Out-String
+    if ($LASTEXITCODE -eq 0) { Write-DTOk "removed $Label" }
+    else { Write-DTFail "$Label (winget exit $LASTEXITCODE)"; Write-Verbose $out }
+}
+
+function Uninstall-DTModule {
+    <# Uninstalls every version of a module. One loaded in another PowerShell window may not go until that window closes. #>
+    param([Parameter(Mandatory)][string]$Name, [switch]$DryRun)
+    if (-not (Get-Module -ListAvailable -Name $Name)) { Write-DTSkip "module $Name not installed"; return }
+    if ($DryRun) { Write-DTWould "uninstall module $Name"; return }
+    try {
+        if (Get-Command Uninstall-PSResource -ErrorAction SilentlyContinue) {
+            Uninstall-PSResource -Name $Name -Version '*' -SkipDependencyCheck -ErrorAction Stop
+        }
+        else { Uninstall-Module -Name $Name -AllVersions -Force -ErrorAction Stop }
+    }
+    catch { Write-DTFail "module $Name -- $($_.Exception.Message)"; return }
+    if (Get-Module -ListAvailable -Name $Name) { Write-DTWarn "module $Name is still there (installed for all users, or in use): close other PowerShell windows and run this again" }
+    else { Write-DTOk "module $Name" }
 }
 
 #endregion

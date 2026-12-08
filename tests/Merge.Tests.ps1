@@ -311,6 +311,115 @@ Describe 'Merge-TerminalSettings' {
     }
 }
 
+Describe 'Remove-TerminalSettings' {
+    BeforeAll {
+        function Remove-Kit($From) { Remove-TerminalSettings -Settings $From -Base $Base -Context (New-Context) }
+        function Copy-Settings($From) { ConvertTo-DTJsonText $From | ConvertFrom-Json -AsHashtable -Depth 100 }
+        function Install-Kit($Context = (New-Context -FontFace 'CaskaydiaCove NF' -Claude $true -SshHosts 'phyrexia')) {
+            Merge -State (New-State vaporwave $true) -Context $Context
+        }
+        $script:installed = Install-Kit
+        $script:r = Remove-Kit $installed
+    }
+
+    It 'deletes the kit''s own profiles and the SSH host profiles' {
+        foreach ($name in 'PowerShell (Admin)', 'Claude Code', 'SSH', 'Developer PowerShell for VS', 'Node REPL', 'phyrexia') {
+            Get-Profile $installed $name | Should -Not -BeNullOrEmpty
+            Get-Profile $r $name | Should -BeNullOrEmpty
+        }
+    }
+    It 'puts Terminal''s PowerShell profile back as it was' {
+        ConvertTo-DTJsonText (Get-Profile $r 'PowerShell') | Should -Be (ConvertTo-DTJsonText (Get-Profile $User 'PowerShell'))
+    }
+    It 'leaves no theme, scheme, shader or art of the kit''s anywhere' {
+        $text = ConvertTo-DTJsonText $r
+        $text | Should -Not -Match 'Outrun|Vaporwave|Cyberpunk|\.hlsl|backgrounds'
+        @($r.actions | Where-Object { "$($_.id)".StartsWith('User.DevTerminal.') }) | Should -BeNullOrEmpty
+        @($r.keybindings | Where-Object { "$($_.id)".StartsWith('User.DevTerminal.') }) | Should -BeNullOrEmpty
+    }
+    It 'puts the globals and defaults it set back to Terminal''s' {
+        foreach ($k in 'launchMode', 'startupActions', 'newTabMenu', 'theme', 'copyOnSelect') { $r.Contains($k) | Should -BeFalse -Because $k }
+        $r.profiles.defaults.Contains('font') | Should -BeFalse
+        $r.profiles.defaults.Contains('colorScheme') | Should -BeFalse
+    }
+    It 'keeps what was the user''s' {
+        $r.myOwnGlobal | Should -Be 'keep me'
+        $r.profiles.defaults['experimental.retroTerminalEffect'] | Should -BeTrue
+        Get-Profile $r 'My SSH box' | Should -Not -BeNullOrEmpty
+        (Get-Profile $r 'Debian').colorScheme | Should -Be 'My Scheme'
+        $r.schemes.name | Should -Contain 'My Scheme'
+        ($r.keybindings | Where-Object id -eq 'User.sendInput.MINE0001').keys | Should -Be 'ctrl+alt+l'
+    }
+    It 'takes the kit''s scheme and dimming off a WSL profile it themed' {
+        $ubuntu = Get-Profile $r 'Ubuntu-24.04'
+        $ubuntu.Contains('colorScheme') | Should -BeFalse
+        $ubuntu.Contains('unfocusedAppearance') | Should -BeFalse
+    }
+    It 'keeps what the user changed after installing' {
+        $changed = Copy-Settings $installed
+        $changed.launchMode = 'fullscreen'
+        $changed.profiles.defaults.font.size = 16
+        (Get-Profile $changed 'Ubuntu-24.04').colorScheme = 'My Scheme'
+        $out = Remove-Kit $changed
+        $out.launchMode | Should -Be 'fullscreen'
+        $out.profiles.defaults.font.size | Should -Be 16
+        (Get-Profile $out 'Ubuntu-24.04').colorScheme | Should -Be 'My Scheme'
+    }
+    It 'drops Terminal''s saved copies of the kit''s actions, ones that open a deleted profile, and their keys' {
+        $old = Copy-Settings $installed
+        $old.actions += [ordered]@{ id = 'User.splitPane.76822639'; command = [ordered]@{ action = 'splitPane'; split = 'right'; profile = 'Developer PowerShell for VS' } }
+        $old.actions += [ordered]@{ id = 'User.splitPane.AB12'; command = [ordered]@{ splitMode = 'duplicate'; action = 'splitPane'; split = 'auto' } }
+        $old.keybindings += [ordered]@{ id = 'User.splitPane.76822639'; keys = 'ctrl+alt+shift+v' }
+        $out = Remove-Kit $old
+        $out.actions.id | Should -Not -Contain 'User.splitPane.76822639'
+        $out.actions.id | Should -Not -Contain 'User.splitPane.AB12'
+        $out.keybindings.id | Should -Not -Contain 'User.splitPane.76822639'
+        $out.actions.id | Should -Contain 'User.sendInput.MINE0001'
+    }
+    It 'keeps defaultProfile, unless it names a profile it deletes' {
+        $r.defaultProfile | Should -Be '{574e775e-4f2a-5b96-ac1e-a2962a402336}'
+        $agent = Copy-Settings $installed
+        $agent.defaultProfile = '{e7c2a9f4-5b1d-4c8e-9a36-2f0d8b4c71e5}'
+        (Remove-Kit $agent).defaultProfile | Should -Be '{574e775e-4f2a-5b96-ac1e-a2962a402336}'
+    }
+    It 'finds the kit''s art and shaders wherever the repo was' {
+        $context = New-Context -FontFace 'CaskaydiaCove NF'
+        $context.Root = 'C:\elsewhere\Terminal'
+        $out = Remove-Kit (Install-Kit $context)
+        (ConvertTo-DTJsonText $out) | Should -Not -Match 'elsewhere|\.hlsl'
+    }
+    It 'changes nothing the second time' {
+        ConvertTo-DTJsonText (Remove-Kit $r) | Should -Be (ConvertTo-DTJsonText $r)
+    }
+    It 'leaves settings without the kit as they are' {
+        $mine = Copy-Settings $User
+        # The fixture's Outrun scheme and OLDKIT01 action are an older install's.
+        $mine.schemes = @($mine.schemes | Where-Object name -ne 'Outrun')
+        $mine.actions = @($mine.actions | Where-Object id -ne 'User.splitPane.OLDKIT01')
+        $mine.keybindings = @($mine.keybindings | Where-Object id -ne 'User.splitPane.OLDKIT01')
+        ConvertTo-DTJsonText (Remove-Kit $mine) | Should -Be (ConvertTo-DTJsonText $mine)
+    }
+    It 'does not mutate its input' {
+        $installed.schemes.name | Should -Contain 'Vaporwave'
+        Get-Profile $installed 'Claude Code' | Should -Not -BeNullOrEmpty
+    }
+}
+
+Describe 'Get-DTPackage' {
+    It 'marks the packages the uninstaller keeps' {
+        $kept = @(Get-DTPackage | Where-Object Keep).Id
+        $kept | Should -Contain 'Git.Git'
+        $kept | Should -Contain 'Microsoft.WindowsTerminal'
+        @(Get-DTPackage).Id | Should -Contain 'Schniz.fnm'
+    }
+    It 'adds the opt-in packages asked for, and keeps them too' {
+        @(Get-DTPackage).Id | Should -Not -Contain 'Microsoft.DotNet.SDK.10'
+        $all = @(Get-DTPackage -Optional DotNet, Azure)
+        ($all | Where-Object Id -eq 'Microsoft.DotNet.SDK.10').Keep | Should -BeTrue
+        ($all | Where-Object Id -eq 'Microsoft.AzureCLI').Keep | Should -BeTrue
+    }
+}
+
 Describe 'ConvertTo-DTKeyChord' {
     It 'normalises <In> to <Out>' -TestCases @(
         @{ In = 'Ctrl+='; Out = 'ctrl+plus' }

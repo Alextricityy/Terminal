@@ -24,14 +24,14 @@ jobs:
         shell: pwsh
         run: Invoke-Pester -Path ./tests -CI -Output Detailed
 
-      # The installer and theme switcher are the entry points people run from
+      # The installer, uninstaller and theme switcher are the entry points people run from
       # Windows PowerShell 5.1 before pwsh exists, so they must at least parse
       # there (they re-launch themselves in pwsh 7 straight away).
       - name: Entry points parse under Windows PowerShell 5.1
         shell: powershell
         run: |
           $failed = $false
-          foreach ($f in 'install.ps1', 'Install-DevTerminal.ps1', 'Set-TerminalTheme.ps1', 'lib/Relaunch.ps1') {
+          foreach ($f in 'install.ps1', 'uninstall.ps1', 'Install-DevTerminal.ps1', 'Uninstall-DevTerminal.ps1', 'Set-TerminalTheme.ps1', 'lib/Relaunch.ps1') {
             $errors = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f).Path, [ref]$null, [ref]$errors)
             if ($errors) { $failed = $true; $errors | ForEach-Object { Write-Host "::error file=$f,line=$($_.Extent.StartLineNumber)::$($_.Message)" } }
