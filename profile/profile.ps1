@@ -210,8 +210,9 @@ if (Get-Module PSReadLine) {
     Set-PSReadLineKeyHandler -Key 'Alt+s' -BriefDescription RunAsAdmin -ScriptBlock {
         $line = $null; $cursor = $null
         [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
-        # Single quotes inside a single-quoted string are escaped by doubling.
-        $quoted = $line.Replace("'", "''")
+        # Escape for a single-quoted string. This also doubles the typographic quotes
+        # (U+2018-U+201B), which PowerShell treats as single quotes too.
+        $quoted = [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($line)
         [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0, $line.Length,
             "Start-Process pwsh -Verb RunAs -ArgumentList '-NoExit','-Command','$quoted'")
     }
@@ -375,7 +376,10 @@ if ((Get-Module PSReadLine) -and (Get-Command fzf -ErrorAction SilentlyContinue)
         $dir = zoxide query --list | fzf --prompt 'cd > '
         if ($dir) {
             [Microsoft.PowerShell.PSConsoleReadLine]::RevertLine()
-            [Microsoft.PowerShell.PSConsoleReadLine]::Insert("Set-Location '$dir'")
+            # Escape the path: a directory name with a quote in it must not end the
+            # string and run the rest as code.
+            $literal = [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($dir)
+            [Microsoft.PowerShell.PSConsoleReadLine]::Insert("Set-Location -LiteralPath '$literal'")
             [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine()
         }
     }
