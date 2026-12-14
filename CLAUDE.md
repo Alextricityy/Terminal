@@ -51,5 +51,9 @@ Don't run the installer, the uninstaller, `Set-TerminalTheme` or `Sync-TerminalS
 - **Nerd Font name**: Nerd Fonts 3.x registers `CaskaydiaCove NF`, older releases `CaskaydiaCove Nerd Font`. `Get-DTNerdFontFace` detects which one is installed, and the merge writes that name.
 - **Testing oh-my-posh by hand from a shell that already runs it**: the inherited `POSH_CONFIG`/`POSH_SESSION_ID` make `oh-my-posh print` ignore `--config`. Clear them first (`env -u POSH_CONFIG -u POSH_SESSION_ID ...` in Bash).
 - **`wt -d` and a trailing backslash**: Windows quotes an argument with spaces, and `C:\dir\"` escapes the closing quote. Pass directories through `Format-DTWtPath`.
+- **Text a key handler types into the command line** is code once it runs. Quote anything that came from outside
+  (a picked path, the current line) with `[System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent`
+  inside single quotes, as `Ctrl+f` and `Alt+s` do in `profile/profile.ps1`. Doubling `'` by hand misses the
+  typographic quotes PowerShell also treats as single quotes, so a folder named `x'; cmd; '` would run `cmd`.
 - Writing JSON goes through `ConvertTo-DTJsonText` (LF line endings, no BOM). Merging drops comments from the user's `settings.json`, which is why it's backed up first.
 - `tools/backgrounds/outrun.py`, `vaporwave.py` and `cyberpunk.py` (Pillow) generate each theme's art. The loop must stay seamless: anything animated completes whole cycles over `FRAMES`.
