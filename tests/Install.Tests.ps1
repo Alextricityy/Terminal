@@ -39,6 +39,20 @@ Describe 'Install-DTProfile' {
         Get-Content $path -Raw | Should -Be $before
         Get-ChildItem $dir -Filter '*.bak-*' | Should -BeNullOrEmpty
     }
+    It 'replaces the line that loads another checkout, so only one copy of the kit runs' {
+        Set-Content $path "# dev-terminal: the shared profile lives in the repo. Your own additions go below.`n. 'D:\Old\Terminal\profile\profile.ps1'`n`nSet-Alias hi Write-Host"
+        Install-DTProfile -Path $path 6>$null
+        $text = Get-Content $path -Raw
+        [regex]::Matches($text, "(?m)^\. '").Count | Should -Be 1
+        $text | Should -Match ([regex]::Escape($loader))
+        $text | Should -Match 'Set-Alias hi Write-Host'
+        Get-ChildItem $dir -Filter '*.bak-*' | Should -HaveCount 1
+    }
+    It 'takes out another checkout''s line when this one is already loaded too' {
+        Set-Content $path "$loader`n. 'D:\Old\Terminal\profile\profile.ps1'`nSet-Alias hi Write-Host"
+        Install-DTProfile -Path $path 6>$null
+        Get-Content $path -Raw | Should -Not -Match 'D:\\Old'
+    }
     It 'writes nothing with -DryRun' {
         Install-DTProfile -Path $path -DryRun 6>$null
         $path | Should -Not -Exist

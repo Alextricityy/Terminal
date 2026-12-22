@@ -1108,13 +1108,18 @@ function Install-NerdFont {
     finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
+# The lines Install-DTProfile writes: its comment, and the line that loads a checkout's profile.
+$script:LoaderPattern = '(?m)^# dev-terminal: the shared profile lives in the repo\..*(\r?\n|$)|^\. ''[^\r\n]*[\\/]profile[\\/]profile\.ps1''[ \t]*(\r?\n|$)'
+
 function Install-DTProfile {
     <#
         Points $PROFILE at profile/profile.ps1 in this repo instead of copying
         it, so edits here (and git pull) take effect in the next shell.
 
         An existing profile is kept: the loader line goes on top and the
-        user's own lines stay below it. A profile that is an old *copy* of
+        user's own lines stay below it. A line that loads another checkout of
+        this repo is replaced: with two, the profile runs twice and the
+        uninstaller can pick the wrong one. A profile that is an old *copy* of
         this kit's profile is replaced, since loading both would run
         everything twice.
     #>
@@ -1127,7 +1132,10 @@ function Install-DTProfile {
     Write-DTInfo "profile: $path"
     $current = if (Test-Path $path) { Get-Content $path -Raw } else { $null }
 
-    if ($current -and $current.Contains($loader)) { Write-DTSkip 'profile already loads the repo profile'; return }
+    $others = @(if ($current) { [regex]::Matches($current, $script:LoaderPattern) | ForEach-Object { $_.Value.Trim() } | Where-Object { $_.StartsWith('. ') -and $_ -ne $loader } })
+    foreach ($o in $others) { Write-DTWarn "the profile loads another copy of the kit: $($o.Substring(2)). This one replaces it." }
+
+    if (-not $others -and $current -and $current.Contains($loader)) { Write-DTSkip 'profile already loads the repo profile'; return }
     if ($DryRun) { Write-DTWould "point $path at $target"; return }
 
     $dir = Split-Path -Parent $path
@@ -1138,7 +1146,7 @@ function Install-DTProfile {
         Copy-Item $path $bak -Force
         Write-DTInfo "backed up -> $(Split-Path -Leaf $bak)"
         $isOldCopy = $current -match 'PowerShell 7 profile\s+--\s+Node/TypeScript \+ \.NET/C# development'
-        $content = if ($isOldCopy) { $stub } else { $stub + "`n" + $current }
+        $content = if ($isOldCopy) { $stub } else { $stub + "`n" + [regex]::Replace($current, $script:LoaderPattern, '').TrimStart("`r", "`n") }
     }
     else { $content = $stub }
 
@@ -1265,8 +1273,7 @@ function Uninstall-DTProfile {
     if (-not (Test-Path -LiteralPath $Path)) { Write-DTSkip "no profile at $Path"; return }
     $current = Get-Content -LiteralPath $Path -Raw
     if ($null -eq $current) { $current = '' }
-    $pattern = '(?m)^# dev-terminal: the shared profile lives in the repo\..*(\r?\n|$)|^\. ''[^\r\n]*[\\/]profile[\\/]profile\.ps1''[ \t]*(\r?\n|$)'
-    $content = [regex]::Replace($current, $pattern, '')
+    $content = [regex]::Replace($current, $script:LoaderPattern, '')
     if ($content -eq $current) { Write-DTSkip 'the profile doesn''t load the kit'; return }
     $content = $content.TrimStart("`r", "`n")
     if ($DryRun) { Write-DTWould "stop $Path loading the kit"; return }
