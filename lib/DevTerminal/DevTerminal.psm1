@@ -1575,6 +1575,16 @@ function Get-DTLayoutCommandline {
     $null
 }
 
+# How many times wt is told to focus a pane before splitting it. A pane that loads
+# late takes the focus back, and each repeat gives it another turn to do so first:
+# with the PC busy, hub opened right 7 times in 9 with one, 11 in 11 with five.
+$script:FocusRepeat = 5
+
+function Get-DTFocusArgument {
+    param([int]$Pane)
+    foreach ($i in 1..$script:FocusRepeat) { ';', 'focus-pane', '-t', "$Pane" }
+}
+
 function ConvertTo-DTLayoutArgument {
     <#
         A layout as arguments for wt.exe, run from a shell: a new tab in this
@@ -1594,7 +1604,8 @@ function ConvertTo-DTLayoutArgument {
         if ($step.Contains('focus')) { $pane = $step['focus']; continue }
         if (-not $opened) { $wtArgs.Add('new-tab') }
         else {
-            $wtArgs.AddRange([string[]]@(';', 'focus-pane', '-t', $pane, ';', 'split-pane'))
+            $wtArgs.AddRange([string[]](Get-DTFocusArgument $pane))
+            $wtArgs.AddRange([string[]]@(';', 'split-pane'))
             $wtArgs.Add($(if ($step['split'] -eq 'down') { '-H' } else { '-V' }))
             if ($step['size']) { $wtArgs.AddRange([string[]]@('--size', ([double]$step['size']).ToString([cultureinfo]::InvariantCulture))) }
         }
@@ -1605,7 +1616,7 @@ function ConvertTo-DTLayoutArgument {
         if ($cmd) { $wtArgs.AddRange([string[]]($cmd -split '\s+')) }
         $pane = $opened++
     }
-    if ($pane -ne $opened - 1) { $wtArgs.AddRange([string[]]@(';', 'focus-pane', '-t', $pane)) }
+    if ($pane -ne $opened - 1) { $wtArgs.AddRange([string[]](Get-DTFocusArgument $pane)) }
     $wtArgs.ToArray()
 }
 
