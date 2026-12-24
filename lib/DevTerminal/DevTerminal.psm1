@@ -1580,20 +1580,21 @@ function ConvertTo-DTLayoutArgument {
         A layout as arguments for wt.exe, run from a shell: a new tab in this
         window (-w 0), its panes split in order, every pane starting in
         -Directory.
+
+        Every split first focuses the pane it splits, by number. Focus is still
+        settling while the panes open, so "split the focused pane" takes
+        whichever one has it at that moment, and the layout comes out scrambled.
     #>
     param([Parameter(Mandatory)]$Layout, [string]$Directory, [hashtable]$Arguments = @{})
     $wtArgs = [System.Collections.Generic.List[string]]::new()
     $wtArgs.AddRange([string[]]@('-w', '0'))
-    $first = $true
+    $opened = 0
+    $pane = 0
     foreach ($step in $Layout['steps']) {
-        if (-not $first) { $wtArgs.Add(';') }
-        if ($step['focus']) {
-            $wtArgs.AddRange([string[]]@('move-focus', $step['focus']))
-            continue
-        }
-        if ($first) { $wtArgs.Add('new-tab') }
+        if ($step.Contains('focus')) { $pane = $step['focus']; continue }
+        if (-not $opened) { $wtArgs.Add('new-tab') }
         else {
-            $wtArgs.Add('split-pane')
+            $wtArgs.AddRange([string[]]@(';', 'focus-pane', '-t', $pane, ';', 'split-pane'))
             $wtArgs.Add($(if ($step['split'] -eq 'down') { '-H' } else { '-V' }))
             if ($step['size']) { $wtArgs.AddRange([string[]]@('--size', ([double]$step['size']).ToString([cultureinfo]::InvariantCulture))) }
         }
@@ -1602,31 +1603,32 @@ function ConvertTo-DTLayoutArgument {
         if ($Directory) { $wtArgs.AddRange([string[]]@('-d', (Format-DTWtPath $Directory))) }
         $cmd = Get-DTLayoutCommandline $step $Arguments
         if ($cmd) { $wtArgs.AddRange([string[]]($cmd -split '\s+')) }
-        $first = $false
+        $pane = $opened++
     }
+    if ($pane -ne $opened - 1) { $wtArgs.AddRange([string[]]@(';', 'focus-pane', '-t', $pane)) }
     $wtArgs.ToArray()
 }
 
 function ConvertTo-DTLayoutAction {
-    <# A layout (one without parameters) as a Terminal "multipleActions" command, for the command palette and the new-tab menu. #>
+    <# A layout (one without parameters) as a Terminal "multipleActions" command, for the command palette and the new-tab menu. Splits name their pane, as in ConvertTo-DTLayoutArgument. #>
     param([Parameter(Mandatory)]$Layout)
     $steps = [System.Collections.Generic.List[object]]::new()
-    $first = $true
+    $opened = 0
+    $pane = 0
     foreach ($step in $Layout['steps']) {
-        if ($step['focus']) {
-            $steps.Add([ordered]@{ action = 'moveFocus'; direction = $step['focus'] })
-            continue
-        }
-        $a = if ($first) { [ordered]@{ action = 'newTab' } }
+        if ($step.Contains('focus')) { $pane = $step['focus']; continue }
+        if ($opened) { $steps.Add([ordered]@{ action = 'focusPane'; id = [int]$pane }) }
+        $a = if (-not $opened) { [ordered]@{ action = 'newTab' } }
              else { [ordered]@{ action = 'splitPane'; split = $(if ($step['split'] -eq 'down') { 'down' } else { 'right' }) } }
-        if (-not $first -and $step['size']) { $a['size'] = [double]$step['size'] }
+        if ($opened -and $step['size']) { $a['size'] = [double]$step['size'] }
         if ($step['profile']) { $a['profile'] = $step['profile'] }
         if ($step['title']) { $a['tabTitle'] = $step['title']; $a['suppressApplicationTitle'] = $true }
         $cmd = Get-DTLayoutCommandline $step @{}
         if ($cmd) { $a['commandline'] = $cmd }
         $steps.Add($a)
-        $first = $false
+        $pane = $opened++
     }
+    if ($pane -ne $opened - 1) { $steps.Add([ordered]@{ action = 'focusPane'; id = [int]$pane }) }
     [ordered]@{ action = 'multipleActions'; actions = $steps }
 }
 

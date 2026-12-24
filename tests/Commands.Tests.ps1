@@ -10,14 +10,15 @@ BeforeAll {
 }
 
 Describe 'Layouts' {
-    It 'every layout opens a tab first, and names real split directions and focus moves' {
+    It 'every layout opens a tab first, and names real split directions and panes already open' {
         foreach ($name in $Layouts.Keys) {
             $steps = @($Layouts[$name].steps)
             $steps[0].Contains('split') | Should -BeFalse -Because "$name's first step opens the tab"
             $steps[0].Contains('focus') | Should -BeFalse
+            $opened = 1
             foreach ($s in $steps | Select-Object -Skip 1) {
-                if ($s.Contains('focus')) { $s.focus | Should -BeIn 'left', 'right', 'up', 'down' }
-                else { $s.split | Should -BeIn 'right', 'down' }
+                if ($s.Contains('focus')) { $s.focus | Should -BeIn @(0..($opened - 1)) }
+                else { $s.split | Should -BeIn 'right', 'down'; $opened++ }
             }
         }
     }
@@ -26,9 +27,9 @@ Describe 'Layouts' {
         ConvertTo-DTLayoutArgument -Layout $Layouts.agents -Directory 'C:\src\app' | Should -Be @(
             '-w', '0',
             'new-tab', '-p', 'Claude Code', '--title', 'agents', '--suppressApplicationTitle', '-d', 'C:\src\app', ';',
-            'split-pane', '-V', '--size', '0.5', '-p', 'Claude Code', '-d', 'C:\src\app', ';',
-            'split-pane', '-H', '--size', '0.35', '-p', 'PowerShell', '-d', 'C:\src\app', 'pwsh.exe', '-NoLogo', '-NoExit', '-Command', 'lazygit', ';',
-            'move-focus', 'left')
+            'focus-pane', '-t', '0', ';', 'split-pane', '-V', '--size', '0.5', '-p', 'Claude Code', '-d', 'C:\src\app', ';',
+            'focus-pane', '-t', '1', ';', 'split-pane', '-H', '--size', '0.35', '-p', 'PowerShell', '-d', 'C:\src\app', 'pwsh.exe', '-NoLogo', '-NoExit', '-Command', 'lazygit', ';',
+            'focus-pane', '-t', '0')
     }
 
     It 'keeps a drive root from escaping wt''s closing quote' {
@@ -48,21 +49,20 @@ Describe 'Layouts' {
         $a.action | Should -Be 'multipleActions'
         $a.actions[0].action | Should -Be 'newTab'
         $a.actions[0].tabTitle | Should -Be 'agents'
-        $a.actions[1].action | Should -Be 'splitPane'
-        $a.actions[1].split | Should -Be 'right'
-        $a.actions[2].commandline | Should -Be 'pwsh.exe -NoLogo -NoExit -Command lazygit'
-        $a.actions[3].Keys | Should -Be @('action', 'direction') -Because 'focus moves carry only a direction'
-        $a.actions[3].direction | Should -Be 'left'
+        $a.actions.action | Should -Be @('newTab', 'focusPane', 'splitPane', 'focusPane', 'splitPane', 'focusPane') -Because 'each split names its pane'
+        ($a.actions | Where-Object action -eq 'focusPane').id | Should -Be @(0, 1, 0)
+        $a.actions[2].split | Should -Be 'right'
+        $a.actions[4].commandline | Should -Be 'pwsh.exe -NoLogo -NoExit -Command lazygit'
     }
 
     It 'turns a startup choice into startupActions, quoting only what has spaces' {
         $s = [pscustomobject]@{ startup = [pscustomobject]@{ layout = 'hub'; target = $null; path = 'C:\src\my app;2' } }
         Resolve-DTStartupAction -State $s -Layouts $Layouts | Should -Be (@(
             'new-tab -p "Claude Code" -d "C:\src\my app\;2"'
-            'split-pane -V --size 0.6 -p "Claude Code" -d "C:\src\my app\;2" pwsh.exe -NoLogo -NoExit -Command claude agents'
-            'split-pane -V --size 0.5 -p PowerShell -d "C:\src\my app\;2"'
-            'split-pane -H --size 0.5 -p SSH -d "C:\src\my app\;2" pwsh.exe -NoLogo -NoExit -Command s -Here'
-            'move-focus left', 'move-focus left') -join ' ; ')
+            'focus-pane -t 0', 'split-pane -V --size 0.6 -p "Claude Code" -d "C:\src\my app\;2" pwsh.exe -NoLogo -NoExit -Command claude agents'
+            'focus-pane -t 1', 'split-pane -V --size 0.5 -p PowerShell -d "C:\src\my app\;2"'
+            'focus-pane -t 2', 'split-pane -H --size 0.5 -p SSH -d "C:\src\my app\;2" pwsh.exe -NoLogo -NoExit -Command s -Here'
+            'focus-pane -t 0') -join ' ; ')
         $s.startup = [pscustomobject]@{ layout = 'ssh'; target = 'devbox'; path = 'C:\src' }
         Resolve-DTStartupAction -State $s -Layouts $Layouts | Should -BeLike 'new-tab -p SSH --title devbox * -d C:\src ssh.exe devbox ; *'
         Resolve-DTStartupAction -State ([pscustomobject]@{ startup = $null }) -Layouts $Layouts | Should -BeNullOrEmpty
