@@ -66,6 +66,8 @@ Anything already installed is skipped.
 | [delta](https://github.com/dandavison/delta) | git diffs side by side, highlighted |
 | [lazygit](https://github.com/jesseduffield/lazygit) | git in a full-screen UI (`lg`) |
 | [lazydocker](https://github.com/jesseduffield/lazydocker) | Docker in a full-screen UI (`ld`), here or on a server over SSH |
+| [yazi](https://github.com/sxyazi/yazi) | a file manager in the terminal, with previews (`y`) |
+| [glow](https://github.com/charmbracelet/glow) | reads Markdown nicely: `glow README.md` |
 | GitHub CLI | pull requests, issues and CI from the shell |
 | jq | JSON on the command line |
 | [fnm](https://github.com/Schniz/fnm) and the latest LTS Node | Node versions, switched by a folder's `.nvmrc` as you move around |
@@ -100,7 +102,7 @@ first, as `<file>.bak-<date>-<time>`:
 - **Claude Code** (only if it's installed): a status line in the theme's colours and the terminal
   bell for alerts, in `~/.claude/settings.json`, each only if you haven't set your own.
 
-The theme choice is saved in `%LOCALAPPDATA%\dev-terminal\state.json`.
+The theme and startup layout you choose are saved in `%LOCALAPPDATA%\dev-terminal\state.json`.
 
 ## Use it
 
@@ -109,6 +111,7 @@ theme vaporwave        # switch theme: outrun, vaporwave, cyberpunk, vaporwave95
 theme -Glow On         # the neon glow
 palette cyberpunk      # show a theme's colours without switching to it
 layout agents          # two Claude Code panes and lazygit in a new tab (layout: list them)
+Set-TerminalStartup hub   # open every window as Claude Code, its background sessions, PowerShell and SSH
 cw fix-login           # a git worktree for the branch, with Claude Code in a new tab
 s                      # pick an SSH host from ~/.ssh/config, open it in a new tab
 ```
@@ -135,7 +138,7 @@ It takes out what the installer changed, and only while it still has the kit's v
 - **Your PowerShell profile:** the line that loads the kit. Your own lines stay.
 - **git:** delta as the pager, zdiff3 conflicts, and `core.sshCommand` if the kit set it.
 - **Claude Code:** the status line and the terminal bell.
-- **The saved theme and the profile's caches** in `%LOCALAPPDATA%`.
+- **The saved theme and startup layout, and the profile's caches** in `%LOCALAPPDATA%`.
 - **`~\source\Terminal`**, the folder the installer cloned, unless you've changed or committed
   anything in it.
 

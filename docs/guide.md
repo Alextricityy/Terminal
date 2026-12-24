@@ -147,9 +147,17 @@ and the branch appears on the right. The same works for `dotnet`, `npm` and `az`
 
 ## Tabs, layouts and the new-tab menu
 
-Terminal opens maximised with a wide main pane and a 35% side pane. Change the startup shape
-with `startupActions` in [`terminal/settings.json`](../terminal/settings.json), then run
-`Sync-TerminalSettings`.
+Terminal opens maximised with a wide main pane and a 35% side pane. To open one of the layouts
+below instead, every time:
+
+```powershell
+Set-TerminalStartup hub -Path C:\src\app   # the layout, and the folder every pane starts in
+Set-TerminalStartup                        # show the choice
+Set-TerminalStartup -Reset                 # back to the two panes
+```
+
+The choice is saved on this PC, not in the repo. `-WhatIfOnly` changes nothing. `ctrl+shift+1` still
+opens a plain PowerShell tab.
 
 **Layouts** live in [`terminal/layouts.json`](../terminal/layouts.json). `layout` lists them, and
 `layout <name>` opens one in a new tab, every pane starting in the current directory:
@@ -158,6 +166,7 @@ with `startupActions` in [`terminal/settings.json`](../terminal/settings.json), 
 |---|---|
 | `dev` | a wide main pane, a 35% side pane, and a strip under the main one |
 | `agents` | two Claude Code sessions side by side, lazygit under the right one |
+| `hub` | Claude Code, the `claude agents` screen, and PowerShell above a pane that asks which SSH host to open |
 | `ssh <host>` | an SSH session, with lazydocker and `top` on the same host beside it |
 
 ```
@@ -168,7 +177,23 @@ with `startupActions` in [`terminal/settings.json`](../terminal/settings.json), 
 │                  │  lazygit         │      │                    │ top             │
 └──────────────────┴──────────────────┘      └────────────────────┴─────────────────┘
             layout agents                               layout ssh devbox
+
+┌────────────────┬────────────┬────────────┐
+│                │            │ PowerShell │
+│  Claude Code   │  claude    │            │
+│                │  agents    ├────────────┤
+│                │            │ pick a host│
+└────────────────┴────────────┴────────────┘
+                layout hub
 ```
+
+`claude agents` lists Claude Code's background sessions and shows which are working, waiting for you
+or done. Start one there, with `claude --bg "<task>"`, or with `/bg` in an open session. `Enter`
+opens a session and `←` on an empty prompt goes back to the list. It's a
+[research preview](https://code.claude.com/docs/en/agent-view), so its keys may change.
+
+The SSH pane lists the hosts in `~/.ssh/config` and connects when you pick one. After you log out,
+or press `Esc`, it's a shell: `s -Here` asks again.
 
 The layouts without parameters are also Terminal actions: in the command palette (type
 "Layout") and in the new-tab menu's Layouts folder. Started from there, they open in the
@@ -227,7 +252,8 @@ other profile.
 background and tab colour
 
 **Layouts**: `layout` lists them, `layout <name> [host]` opens one (see [Tabs, layouts and the
-new-tab menu](#tabs-layouts-and-the-new-tab-menu)). `Sync-TerminalSettings` merges the kit into
+new-tab menu](#tabs-layouts-and-the-new-tab-menu)). `Set-TerminalStartup <name> [host]` opens it in
+every new window. `Sync-TerminalSettings` merges the kit into
 Terminal's settings again, as the installer does: run it after adding a host to
 `~/.ssh/config` or installing Claude Code, to get their profiles.
 
@@ -271,6 +297,10 @@ Terminal's settings again, as the installer does: run it after adding a host to
 the shortcuts work. Use the full cmdlet names if you need them.
 
 **Navigation**: `..` `...` `....` `dev` `repos` `mkcd <dir>` `up [n]` `z <partial>` `lt` (tree)
+- `y`: yazi, a file manager with previews. `q` quits and moves the shell to the folder you're in;
+  `Q` quits and stays put.
+
+**Reading**: `glow README.md` shows Markdown formatted; `glow` alone lists the Markdown files here
 
 **Utilities**: `which` `touch` `grep` (ripgrep) `reload`
 - `prof` / `poshconf` / `wtconf`: edit the profile / prompt / Terminal settings

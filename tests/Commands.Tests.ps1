@@ -55,9 +55,59 @@ Describe 'Layouts' {
         $a.actions[3].direction | Should -Be 'left'
     }
 
+    It 'turns a startup choice into startupActions, quoting only what has spaces' {
+        $s = [pscustomobject]@{ startup = [pscustomobject]@{ layout = 'hub'; target = $null; path = 'C:\src\my app;2' } }
+        Resolve-DTStartupAction -State $s -Layouts $Layouts | Should -Be (@(
+            'new-tab -p "Claude Code" -d "C:\src\my app\;2"'
+            'split-pane -V --size 0.6 -p "Claude Code" -d "C:\src\my app\;2" pwsh.exe -NoLogo -NoExit -Command claude agents'
+            'split-pane -V --size 0.5 -p PowerShell -d "C:\src\my app\;2"'
+            'split-pane -H --size 0.5 -p SSH -d "C:\src\my app\;2" pwsh.exe -NoLogo -NoExit -Command s -Here'
+            'move-focus left', 'move-focus left') -join ' ; ')
+        $s.startup = [pscustomobject]@{ layout = 'ssh'; target = 'devbox'; path = 'C:\src' }
+        Resolve-DTStartupAction -State $s -Layouts $Layouts | Should -BeLike 'new-tab -p SSH --title devbox * -d C:\src ssh.exe devbox ; *'
+        Resolve-DTStartupAction -State ([pscustomobject]@{ startup = $null }) -Layouts $Layouts | Should -BeNullOrEmpty
+        Resolve-DTStartupAction -State ([pscustomobject]@{ theme = 'outrun' }) -Layouts $Layouts | Should -BeNullOrEmpty
+    }
+
     It 'only uses profiles the kit defines' {
         $names = (Read-DTJson (Join-Path $Root 'terminal\settings.json')).profiles.list.name
         foreach ($l in $Layouts.Values) { foreach ($s in $l.steps) { if ($s.Contains('profile')) { $names | Should -Contain $s.profile } } }
+    }
+}
+
+Describe 'Set-TerminalStartup' {
+    BeforeAll {
+        # State and Terminal's settings both live under %LOCALAPPDATA%.
+        $script:realLocalAppData = $env:LOCALAPPDATA
+        $env:LOCALAPPDATA = Join-Path $TestDrive 'startup'
+        $dir = New-Item -ItemType Directory -Force (Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState')
+        $script:wt = Join-Path $dir 'settings.json'
+        Set-Content $wt '{ "profiles": { "list": [] } }'
+    }
+    AfterAll { $env:LOCALAPPDATA = $realLocalAppData }
+
+    It 'changes nothing with -WhatIfOnly' {
+        Set-TerminalStartup hub -Path $TestDrive -WhatIfOnly 6>$null
+        (Get-DTState).startup | Should -BeNullOrEmpty
+        (Read-DTJson $wt).Contains('startupActions') | Should -BeFalse
+    }
+    It 'saves the choice, writes it to Terminal''s settings, and resets it' {
+        Set-TerminalStartup Hub -Path $TestDrive 6>$null
+        (Get-DTState).startup.layout | Should -Be 'hub'
+        (Read-DTJson $wt).startupActions | Should -Match 'claude agents ; .* s -Here'
+        Sync-TerminalSettings 6>$null
+        (Read-DTJson $wt).startupActions | Should -Match 'claude agents' -Because 'a sync keeps the choice'
+        Uninstall-TerminalSettings 6>$null
+        (Read-DTJson $wt).Contains('startupActions') | Should -BeFalse
+        Set-TerminalStartup -Reset 6>$null
+        (Get-DTState).startup | Should -BeNullOrEmpty
+        (Read-DTJson $wt).startupActions | Should -Match 'PowerShell'
+    }
+    It 'refuses an unknown layout, a missing or odd host, and a missing folder' {
+        { Set-TerminalStartup nope } | Should -Throw '*Unknown layout*'
+        { Set-TerminalStartup ssh } | Should -Throw '*needs a host*'
+        { Set-TerminalStartup ssh 'a; b' } | Should -Throw '*isn''t a host name*'
+        { Set-TerminalStartup hub -Path (Join-Path $TestDrive 'missing') } | Should -Throw '*No such folder*'
     }
 }
 

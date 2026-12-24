@@ -19,6 +19,17 @@
       { "focus": "left" }
     ]
   },
+  "hub": {
+    "description": "Claude Code, the `claude agents` screen of background sessions, and PowerShell above a pane that asks which SSH host to open.",
+    "steps": [
+      { "profile": "Claude Code" },
+      { "split": "right", "size": 0.6, "profile": "Claude Code", "run": "claude agents" },
+      { "split": "right", "size": 0.5, "profile": "PowerShell" },
+      { "split": "down", "size": 0.5, "profile": "SSH", "run": "s -Here" },
+      { "focus": "left" },
+      { "focus": "left" }
+    ]
+  },
   "ssh": {
     "description": "An SSH session, with lazydocker and top on the same host beside it.",
     "parameters": ["host"],
