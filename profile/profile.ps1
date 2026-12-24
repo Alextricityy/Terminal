@@ -370,6 +370,23 @@ function up {
     Set-Location (('..\' * $Levels).TrimEnd('\'))
 }
 
+# y -- yazi, the file manager; the shell moves to the folder you quit it in (q; Q stays put).
+# yazi tells file types apart with file.exe, which comes with Git but isn't on PATH.
+if (Get-Command yazi -CommandType Application -ErrorAction SilentlyContinue) {
+    $gitFile = Join-Path $env:ProgramFiles 'Git\usr\bin\file.exe'
+    if (-not $env:YAZI_FILE_ONE -and (Test-Path $gitFile)) { $env:YAZI_FILE_ONE = $gitFile }
+    Remove-Variable gitFile
+    function y {
+        $cwdFile = (New-TemporaryFile).FullName
+        try {
+            yazi @args --cwd-file $cwdFile
+            $dir = Get-Content -LiteralPath $cwdFile -Raw -Encoding utf8
+            if ($dir -and $dir -ne $PWD.ProviderPath -and (Test-Path -LiteralPath $dir -PathType Container)) { Set-Location -LiteralPath $dir }
+        }
+        finally { Remove-Item -LiteralPath $cwdFile -ErrorAction SilentlyContinue }
+    }
+}
+
 # Ctrl+f -- fuzzy jump into any recent/child directory
 if ((Get-Module PSReadLine) -and (Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command zoxide -ErrorAction SilentlyContinue)) {
     Set-PSReadLineKeyHandler -Key 'Ctrl+f' -BriefDescription FuzzyCd -ScriptBlock {

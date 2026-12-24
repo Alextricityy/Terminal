@@ -54,8 +54,10 @@ function Get-DTState {
           background  animated | static | none
           opacity     background opacity, or $null for the theme's default
           dim         dim panes (and windows) that don't have focus
+          startup     the layout a new Terminal window opens (layout, target,
+                      path: see Set-TerminalStartup), or $null for the kit's
     #>
-    $state = [ordered]@{ theme = $script:DTDefaultTheme; glow = $false; background = 'animated'; opacity = $null; dim = $true }
+    $state = [ordered]@{ theme = $script:DTDefaultTheme; glow = $false; background = 'animated'; opacity = $null; dim = $true; startup = $null }
     $path = Get-DTStatePath
     if (Test-Path $path) {
         try {

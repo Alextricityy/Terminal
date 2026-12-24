@@ -43,6 +43,16 @@ Describe 'Merge-TerminalSettings' {
         BeforeAll { $script:m = Merge }
 
         It 'sets the kit''s globals' { $m.launchMode | Should -Be 'maximized' }
+        It 'opens the base file''s panes, unless a startup layout is chosen' {
+            $m.startupActions | Should -Be $Base.startupActions
+            $s = New-State | Add-Member -PassThru startup ([pscustomobject]@{ layout = 'ssh'; target = 'devbox'; path = 'C:\src\my app' })
+            $r = Merge -State $s
+            $r.startupActions | Should -Be (Resolve-DTStartupAction -State $s -Layouts $Layouts)
+            $r.startupActions | Should -Match 'ssh\.exe devbox'
+            (Merge -State $s -ThemeOnly).Contains('startupActions') | Should -BeFalse -Because 'a theme switch leaves it alone'
+            $s.startup.layout = 'gone'
+            (Merge -State $s).startupActions | Should -Be $Base.startupActions
+        }
         It 'sets defaults from the base file' { $m.profiles.defaults.font.size | Should -Be 11 }
         It 'adds every kit profile' {
             foreach ($p in $Base.profiles.list) { $m.profiles.list.guid | Should -Contain $p.guid }
@@ -357,6 +367,15 @@ Describe 'Remove-TerminalSettings' {
         foreach ($k in 'launchMode', 'startupActions', 'newTabMenu', 'theme', 'copyOnSelect') { $r.Contains($k) | Should -BeFalse -Because $k }
         $r.profiles.defaults.Contains('font') | Should -BeFalse
         $r.profiles.defaults.Contains('colorScheme') | Should -BeFalse
+    }
+    It 'takes out the startup layout the user chose, but not startup actions of their own' {
+        $s = New-State | Add-Member -PassThru startup ([pscustomobject]@{ layout = 'hub'; target = $null; path = 'C:\src' })
+        $context = New-Context
+        $context.Startup = Resolve-DTStartupAction -State $s -Layouts $Layouts
+        $with = Merge -State $s
+        (Remove-TerminalSettings -Settings $with -Base $Base -Context $context).Contains('startupActions') | Should -BeFalse
+        $with.startupActions = 'new-tab'
+        (Remove-TerminalSettings -Settings $with -Base $Base -Context $context).startupActions | Should -Be 'new-tab'
     }
     It 'keeps what was the user''s' {
         $r.myOwnGlobal | Should -Be 'keep me'

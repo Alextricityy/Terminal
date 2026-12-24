@@ -403,7 +403,9 @@ function Merge-TerminalSettings {
         profiles, schemes, actions and unrelated globals pass through.
 
           globals     copied from the base file; "theme" becomes the active
-                      theme's window theme, newTabMenu is expanded
+                      theme's window theme, newTabMenu is expanded, and
+                      startupActions is the user's startup layout if they've
+                      chosen one (State.startup)
           defaults    deep-merged (so e.g. font.size can be overridden by the base,
                       but keys the base doesn't mention survive)
           profiles    the base's profiles are upserted by GUID; placeholders resolved
@@ -449,6 +451,8 @@ function Merge-TerminalSettings {
         foreach ($k in $Base.PSBase.Keys) {
             if ($k -notin $script:ReservedKeys) { $out[$k] = Copy-DTValue $Base[$k] }
         }
+        $startup = Resolve-DTStartupAction -State $State -Layouts $Context['Layouts']
+        if ($startup) { $out['startupActions'] = $startup }
     }
     # The window theme: always on a full merge (the base asks for it), and on a
     # theme switch only if the user hasn't picked a window theme of their own.
@@ -777,7 +781,8 @@ function Remove-TerminalSettings {
           schemes, window themes, actions and keybindings: the kit's go
 
         What the user set or changed after installing stays. Pure, like the
-        merge: the themes come in $Context.Themes.
+        merge: the themes come in $Context.Themes, and the startup layout the
+        user chose, as the merge wrote it, in $Context.Startup.
     #>
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$Settings,
@@ -807,6 +812,7 @@ function Remove-TerminalSettings {
         if ($k -in $script:ReservedKeys -or $k -in 'theme', 'newTabMenu', 'defaultProfile') { continue }
         if ($out.Contains($k) -and (ConvertTo-DTCanonicalJson $out[$k]) -eq (ConvertTo-DTCanonicalJson $Base[$k])) { $out.Remove($k) }
     }
+    if ($Context['Startup'] -and $out['startupActions'] -eq $Context['Startup']) { $out.Remove('startupActions') }
     if ($out['theme'] -and $out['theme'] -in $chromeNames) { $out.Remove('theme') }
     if ($Base.Contains('newTabMenu')) { $out.Remove('newTabMenu') }
 
@@ -891,7 +897,10 @@ function Uninstall-TerminalSettings {
     $settings = Read-DTJson $Path
     if ($null -eq $settings) { Write-DTSkip "$Path is empty"; return }
     $base = Read-DTJson (Join-Path (Get-DTRoot) 'terminal\settings.json')
-    $out  = Remove-TerminalSettings -Settings $settings -Base $base -Context @{ Themes = Resolve-DTThemeSet }
+    $out  = Remove-TerminalSettings -Settings $settings -Base $base -Context @{
+        Themes  = Resolve-DTThemeSet
+        Startup = Resolve-DTStartupAction -State (Get-DTState) -Layouts (Get-DTLayout)
+    }
 
     if ((ConvertTo-DTJsonText $settings) -eq (ConvertTo-DTJsonText $out)) { Write-DTSkip 'settings.json has nothing of the kit''s'; return }
     if ($DryRun) { Write-DTWould "take the kit out of $Path"; return }
@@ -918,6 +927,8 @@ $script:Packages = @(
     @{ Id = 'sharkdp.fd';                 Label = 'fd';                Probe = 'fd' }
     @{ Id = 'sharkdp.bat';                Label = 'bat';               Probe = 'bat' }
     @{ Id = 'eza-community.eza';          Label = 'eza';               Probe = 'eza' }
+    @{ Id = 'sxyazi.yazi';                Label = 'yazi';              Probe = 'yazi' }
+    @{ Id = 'charmbracelet.glow';         Label = 'glow';              Probe = 'glow' }
     @{ Id = 'jqlang.jq';                  Label = 'jq';                Probe = 'jq' }
     @{ Id = 'Git.Git';                    Label = 'Git';               Probe = 'git';           Keep = $true }
     @{ Id = 'GitHub.cli';                 Label = 'GitHub CLI';        Probe = 'gh' }
@@ -1569,20 +1580,21 @@ function ConvertTo-DTLayoutArgument {
         A layout as arguments for wt.exe, run from a shell: a new tab in this
         window (-w 0), its panes split in order, every pane starting in
         -Directory.
+
+        Every split first focuses the pane it splits, by number. Focus is still
+        settling while the panes open, so "split the focused pane" takes
+        whichever one has it at that moment, and the layout comes out scrambled.
     #>
     param([Parameter(Mandatory)]$Layout, [string]$Directory, [hashtable]$Arguments = @{})
     $wtArgs = [System.Collections.Generic.List[string]]::new()
     $wtArgs.AddRange([string[]]@('-w', '0'))
-    $first = $true
+    $opened = 0
+    $pane = 0
     foreach ($step in $Layout['steps']) {
-        if (-not $first) { $wtArgs.Add(';') }
-        if ($step['focus']) {
-            $wtArgs.AddRange([string[]]@('move-focus', $step['focus']))
-            continue
-        }
-        if ($first) { $wtArgs.Add('new-tab') }
+        if ($step.Contains('focus')) { $pane = $step['focus']; continue }
+        if (-not $opened) { $wtArgs.Add('new-tab') }
         else {
-            $wtArgs.Add('split-pane')
+            $wtArgs.AddRange([string[]]@(';', 'focus-pane', '-t', $pane, ';', 'split-pane'))
             $wtArgs.Add($(if ($step['split'] -eq 'down') { '-H' } else { '-V' }))
             if ($step['size']) { $wtArgs.AddRange([string[]]@('--size', ([double]$step['size']).ToString([cultureinfo]::InvariantCulture))) }
         }
@@ -1591,31 +1603,32 @@ function ConvertTo-DTLayoutArgument {
         if ($Directory) { $wtArgs.AddRange([string[]]@('-d', (Format-DTWtPath $Directory))) }
         $cmd = Get-DTLayoutCommandline $step $Arguments
         if ($cmd) { $wtArgs.AddRange([string[]]($cmd -split '\s+')) }
-        $first = $false
+        $pane = $opened++
     }
+    if ($pane -ne $opened - 1) { $wtArgs.AddRange([string[]]@(';', 'focus-pane', '-t', $pane)) }
     $wtArgs.ToArray()
 }
 
 function ConvertTo-DTLayoutAction {
-    <# A layout (one without parameters) as a Terminal "multipleActions" command, for the command palette and the new-tab menu. #>
+    <# A layout (one without parameters) as a Terminal "multipleActions" command, for the command palette and the new-tab menu. Splits name their pane, as in ConvertTo-DTLayoutArgument. #>
     param([Parameter(Mandatory)]$Layout)
     $steps = [System.Collections.Generic.List[object]]::new()
-    $first = $true
+    $opened = 0
+    $pane = 0
     foreach ($step in $Layout['steps']) {
-        if ($step['focus']) {
-            $steps.Add([ordered]@{ action = 'moveFocus'; direction = $step['focus'] })
-            continue
-        }
-        $a = if ($first) { [ordered]@{ action = 'newTab' } }
+        if ($step.Contains('focus')) { $pane = $step['focus']; continue }
+        if ($opened) { $steps.Add([ordered]@{ action = 'focusPane'; id = [int]$pane }) }
+        $a = if (-not $opened) { [ordered]@{ action = 'newTab' } }
              else { [ordered]@{ action = 'splitPane'; split = $(if ($step['split'] -eq 'down') { 'down' } else { 'right' }) } }
-        if (-not $first -and $step['size']) { $a['size'] = [double]$step['size'] }
+        if ($opened -and $step['size']) { $a['size'] = [double]$step['size'] }
         if ($step['profile']) { $a['profile'] = $step['profile'] }
         if ($step['title']) { $a['tabTitle'] = $step['title']; $a['suppressApplicationTitle'] = $true }
         $cmd = Get-DTLayoutCommandline $step @{}
         if ($cmd) { $a['commandline'] = $cmd }
         $steps.Add($a)
-        $first = $false
+        $pane = $opened++
     }
+    if ($pane -ne $opened - 1) { $steps.Add([ordered]@{ action = 'focusPane'; id = [int]$pane }) }
     [ordered]@{ action = 'multipleActions'; actions = $steps }
 }
 
@@ -1670,6 +1683,89 @@ function Start-TerminalLayout {
     }
     $wtArgs = ConvertTo-DTLayoutArgument -Layout $layout -Directory $Path -Arguments $arguments
     & wt.exe @wtArgs
+}
+
+function Resolve-DTStartupAction {
+    <#
+        Terminal's startupActions for the layout chosen with Set-TerminalStartup
+        (State.startup), or $null if none is, or the kit no longer has it: the
+        base file's startupActions then stand.
+    #>
+    param([Parameter(Mandatory)]$State, $Layouts)
+    $choice = $State.PSObject.Properties['startup']
+    if (-not $choice -or -not $choice.Value -or -not $Layouts) { return $null }
+    $layout = $Layouts[$choice.Value.layout]
+    if (-not $layout) { return $null }
+    $arguments = @{}
+    foreach ($p in @($layout['parameters'] | Where-Object { $_ })) { $arguments[$p] = $choice.Value.target }
+    # The same arguments `layout` gives wt.exe, without its "-w 0": here they
+    # are one string, so quote the ones with spaces.
+    $parts = ConvertTo-DTLayoutArgument -Layout $layout -Directory $choice.Value.path -Arguments $arguments | Select-Object -Skip 2
+    ($parts | ForEach-Object {
+        if ($_ -eq ';') { $_ } else {
+            $text = $_ -replace ';', '\;'   # a bare ; starts the next action
+            if ($text -match '\s') { "`"$text`"" } else { $text }
+        }
+    }) -join ' '
+}
+
+function Set-TerminalStartup {
+    <#
+    .SYNOPSIS
+        Chooses the layout every new Terminal window opens with, and the folder its panes start in.
+
+    .DESCRIPTION
+        Saves the choice in %LOCALAPPDATA%\dev-terminal\state.json and merges it
+        into Terminal's settings (as Sync-TerminalSettings does). With no
+        arguments, shows the current choice. -Reset goes back to the kit's two
+        PowerShell panes.
+
+    .EXAMPLE
+        Set-TerminalStartup hub -Path C:\src\app
+
+    .EXAMPLE
+        Set-TerminalStartup -Reset
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Position = 0)]
+        [ArgumentCompleter({
+            param($cmd, $param, $word)
+            (Get-DTLayout).Keys | Where-Object { $_ -like "$word*" }
+        })]
+        [string]$Name,
+        [Parameter(Position = 1)]
+        [ArgumentCompleter({
+            param($cmd, $param, $word)
+            Get-SshHost | Where-Object { $_ -like "$word*" }
+        })]
+        [string]$Target,
+        [string]$Path = (Get-Location -PSProvider FileSystem).ProviderPath,
+        [switch]$Reset,
+        [switch]$WhatIfOnly
+    )
+    $state = Get-DTState
+    if (-not $Name -and -not $Reset) {
+        if ($state.startup) { $state.startup } else { Write-DTInfo 'a new window opens the kit''s two PowerShell panes (choose a layout: Set-TerminalStartup <layout>)' }
+        return
+    }
+    if ($Reset) { $state.startup = $null }
+    else {
+        $layouts = Get-DTLayout
+        $layout = $layouts[$Name]
+        if (-not $layout) { throw "Unknown layout '$Name'. Available: $(@($layouts.PSBase.Keys) -join ', ')" }
+        $parameters = @($layout['parameters'] | Where-Object { $_ })
+        if ($parameters -and -not $Target) { throw "Layout '$Name' needs a $($parameters[0]), e.g. Set-TerminalStartup $Name <$($parameters[0])>." }
+        if ($Target -match '[\s;"]') { throw "'$Target' isn't a host name." }
+        if (-not (Test-Path -LiteralPath $Path -PathType Container)) { throw "No such folder: $Path" }
+        $state.startup = [pscustomobject][ordered]@{
+            layout = $Name.ToLowerInvariant()
+            target = if ($parameters) { $Target } else { $null }
+            path   = (Resolve-Path -LiteralPath $Path).ProviderPath
+        }
+    }
+    if (-not $WhatIfOnly) { Save-DTState $state }
+    Update-TerminalSettings -State $state -DryRun:$WhatIfOnly
 }
 
 #endregion

@@ -232,6 +232,7 @@ completely first (every window): fonts are only picked up at start.
   theme -Glow On         neon glow
   theme -Background Static | None
   layout agents          two Claude Code panes and lazygit, in a new tab (layout: list them)
+  Set-TerminalStartup hub    open every window as Claude Code, its background sessions, PowerShell and SSH
   cw <branch>            a worktree for the branch, with Claude Code in a new tab
   s                      pick an SSH host from ~/.ssh/config, open it in a new tab
 
