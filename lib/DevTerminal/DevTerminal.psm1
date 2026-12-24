@@ -1579,10 +1579,13 @@ function Get-DTLayoutCommandline {
 # late takes the focus back, and each repeat gives it another turn to do so first:
 # with the PC busy, hub opened right 7 times in 9 with one, 11 in 11 with five.
 $script:FocusRepeat = 5
+# The last focus, on the pane you start typing in, has nothing after it to put it
+# right if another pane loads later still, so it gets more turns.
+$script:FinalFocusRepeat = 20
 
 function Get-DTFocusArgument {
-    param([int]$Pane)
-    foreach ($i in 1..$script:FocusRepeat) { ';', 'focus-pane', '-t', "$Pane" }
+    param([int]$Pane, [int]$Times = $script:FocusRepeat)
+    foreach ($i in 1..$Times) { ';', 'focus-pane', '-t', "$Pane" }
 }
 
 function ConvertTo-DTLayoutArgument {
@@ -1616,7 +1619,7 @@ function ConvertTo-DTLayoutArgument {
         if ($cmd) { $wtArgs.AddRange([string[]]($cmd -split '\s+')) }
         $pane = $opened++
     }
-    if ($pane -ne $opened - 1) { $wtArgs.AddRange([string[]](Get-DTFocusArgument $pane)) }
+    if ($pane -ne $opened - 1) { $wtArgs.AddRange([string[]](Get-DTFocusArgument $pane -Times $script:FinalFocusRepeat)) }
     $wtArgs.ToArray()
 }
 

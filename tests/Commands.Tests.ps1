@@ -24,13 +24,13 @@ Describe 'Layouts' {
     }
 
     It 'turns a layout into wt arguments, every pane in the directory' {
-        $focus = { param($pane) 1..5 | ForEach-Object { 'focus-pane', '-t', $pane, ';' } }
+        $focus = { param($pane, $times = 5) 1..$times | ForEach-Object { 'focus-pane', '-t', $pane, ';' } }
         ConvertTo-DTLayoutArgument -Layout $Layouts.agents -Directory 'C:\src\app' | Should -Be (@(
             '-w', '0',
             'new-tab', '-p', 'Claude Code', '--title', 'agents', '--suppressApplicationTitle', '-d', 'C:\src\app', ';',
             (& $focus '0'), 'split-pane', '-V', '--size', '0.5', '-p', 'Claude Code', '-d', 'C:\src\app', ';',
             (& $focus '1'), 'split-pane', '-H', '--size', '0.35', '-p', 'PowerShell', '-d', 'C:\src\app', 'pwsh.exe', '-NoLogo', '-NoExit', '-Command', 'lazygit', ';',
-            (& $focus '0') | ForEach-Object { $_ }) | Select-Object -SkipLast 1)
+            (& $focus '0' 20) | ForEach-Object { $_ }) | Select-Object -SkipLast 1)
     }
 
     It 'keeps a drive root from escaping wt''s closing quote' {
@@ -63,7 +63,7 @@ Describe 'Layouts' {
             @('focus-pane -t 0') * 5; 'split-pane -V --size 0.6 -p "Claude Code" -d "C:\src\my app\;2" pwsh.exe -NoLogo -NoExit -Command claude agents'
             @('focus-pane -t 1') * 5; 'split-pane -V --size 0.5 -p PowerShell -d "C:\src\my app\;2"'
             @('focus-pane -t 2') * 5; 'split-pane -H --size 0.5 -p SSH -d "C:\src\my app\;2" pwsh.exe -NoLogo -NoExit -Command s -Here'
-            @('focus-pane -t 0') * 5) -join ' ; ')
+            @('focus-pane -t 0') * 20) -join ' ; ')
         $s.startup = [pscustomobject]@{ layout = 'ssh'; target = 'devbox'; path = 'C:\src' }
         Resolve-DTStartupAction -State $s -Layouts $Layouts | Should -BeLike 'new-tab -p SSH --title devbox * -d C:\src ssh.exe devbox ; *'
         Resolve-DTStartupAction -State ([pscustomobject]@{ startup = $null }) -Layouts $Layouts | Should -BeNullOrEmpty

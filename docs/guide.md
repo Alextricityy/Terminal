@@ -14,7 +14,7 @@ tab row too:
 | **Main** (pwsh, with the background) | `#0E0A1F` twilight indigo | `#120C26` violet-navy | `#080C12` obsidian | `#19122A` deep violet |
 | **Admin** (elevated pwsh), tab | `#260720` crimson, tab `#8A1538` | `#2C0A2C` plum, tab `#7A1F5C` | `#1C0610` blood red, tab `#7A0F2E` | `#280D29` plum, tab `#7A1F5C` |
 | **Night** (VS devshell, WSL, Node REPL, Windows PowerShell) | `#080614` | `#0B0718` | `#05080C` | `#120D1F` |
-| **Remote** (SSH), tab | `#1F120A` ember, tab `#8A4A0E` | `#22130F` dusk, tab `#8A4A2E` | `#1A1204` rust, tab `#7A5508` | `#24150F` dusk, tab `#8A4A2E` |
+| **Remote** (SSH), tab | `#1F120A` ember, tab `#8A4A0E` | `#22130F` dusk, tab `#8A4A2E` | `#1A1204` rust, tab `#7A5508` | `#0E1836` midnight blue, tab `#2B56A0` |
 | **Agent** (Claude Code), tab | `#06161D` deep cyan, tab `#0E6474` | `#071A22` deep teal, tab `#16707A` | `#04161A` deep sea, tab `#0E6E3A` | `#0A1A21` deep teal, tab `#16707A` |
 | Lead colours | sunset amber `#FFB224`, hot magenta `#FF4FD0`, electric cyan `#1AF0FF` | neon orchid `#D45CFF`, magenta `#FF5CD6`, electric teal `#24F2F2` | emerald `#1FFF7A`, lime `#B5FF3D`, ice cyan `#00E5FF` | pastel pink `#FF8AD8`, sky `#62D6FF`, mint `#8AF5C8` |
 | Art (opacity) | a sunset over a grid (25%) | a palm-tree sunset (32%) | wireframe mountains, a striped sun and a green grid (40%) | none: flat |
